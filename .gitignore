@@ -1,0 +1,8 @@
+/datasets/
+/checkpoints/
+/third_party/
+/dinov3
+/robocasa
+/logs/
+/simulator-assets/
+__pycache__/
