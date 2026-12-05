@@ -81,4 +81,4 @@ RoboCasa/Franka 的 DINO-WM 仍使用 DINOv2。JEPA-WM 需将 DINOv3 源码放�
 
 源码基于 Meta FAIR 的提交 `13cf1d9c7e476f53c17714d2e0f1dc239a883ce0`。本地入口负责资源路径、空闲 GPU 检查和任务分发，并沿用数据读取、编码器加载和可选绘图的本地兼容处理。CEM 规划器、ViT 预测器和发布的评测 YAML 来自该提交。上游许可为 CC BY-NC 4.0，第三方组件见随附声明。[上游项目](https://github.com/facebookresearch/jepa-wms) · [许可证](LICENSE) · [第三方声明](jepa-wms/THIRD-PARTY-LICENSES.md)
 
-Push-T × DINO-WM 的独立配对实验中，15 轮和 30 轮分别成功 58/96 和 62/96，规划延迟中位数为 74.78 和 149.62 秒。减半轮数获得约 2 倍加速，但未达到预设的 3 个百分点非劣效标准。主入口默认仍为完整的 30 轮。此实验固定了任务清单和随机流；常规入口的单卡运行可能抽到不同任务。[96 局逐局记录](docs/results/paired.csv) · [统计摘要](docs/results/summary.json)
+Push-T × DINO-WM 的开发筛选、96 局配对验证与适用范围见[实验记录与结论](docs/EXPERIMENTS.md)。
