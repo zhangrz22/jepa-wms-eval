@@ -20,6 +20,8 @@ def run(args,card):
     tasks=json.loads((HERE.parent/"cem_interventions/tasks.json").read_text())
     if args.confirm:
         tasks=json.loads((HERE.parent/"pusht_recovery/validation.json").read_text())["tasks"]
+    if args.boundary_rule and not args.prior_bank:
+        tasks=json.loads((HERE.parent/"adaptive_precision/tasks.json").read_text())
     cfg,ds,pp,model=shared.load_model("val" if args.confirm else "train")
     env=make_env(cfg)
     torch.set_num_threads(2)
@@ -27,6 +29,11 @@ def run(args,card):
     if args.precision:
         sys.path.insert(0,str(HERE.parent/"precision"))
         from scoring import configure as setup
+    if args.boundary_rule:
+        from functools import partial
+        sys.path.insert(0,str(HERE.parent/"adaptive_precision"))
+        from boundary import configure as configure_boundary
+        setup=partial(configure_boundary,multiplier=json.loads(args.boundary_rule.read_text())["multiplier"])
     warm=True
     for i in range(args.slot,len(tasks),args.slots):
         arms=["matched"] if args.matched else ["icem","exchange","diverge","random_depth","stop","fixed16"]
@@ -63,7 +70,7 @@ def run(args,card):
                 action=act(obs,steps_left=6)
                 torch.cuda.synchronize()
                 seconds=time.perf_counter()-start
-                audit()
+                diagnostics=audit()
             _,_,_,infos=env.step_multiple(pp.denormalize_actions(action.reshape(30,2)))
             state=infos[-1]["state"]
             rounds,steps=stats()
@@ -72,6 +79,8 @@ def run(args,card):
                         gpu=card["uuid"],success=bool(env.eval_state(goal,state)["success"]),
                         initial=shared.digest(obs["visual"]),goal=shared.digest(target["visual"]),
                         action=shared.digest(action),final=state.tolist())
+            if diagnostics:
+                result.update(diagnostics)
             tmp=dest.with_suffix(".tmp")
             tmp.write_text(json.dumps(result,allow_nan=False));tmp.replace(dest)
             print(i,method,rounds,seconds,result["success"],flush=True)
@@ -81,6 +90,8 @@ def run(args,card):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("output",type=Path);p.add_argument("--matched",action="store_true")
+    p.add_argument("--prior-bank",action="store_true")
+    p.add_argument("--boundary-rule",type=Path)
     p.add_argument("--precision",action="store_true")
     p.add_argument("--confirm",type=Path)
     p.add_argument("--spectral",action="store_true")
