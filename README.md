@@ -99,6 +99,6 @@ RoboCasa/Franka 的 DINO-WM 仍使用 DINOv2。JEPA-WM 需将 DINOv3 源码放�
 
 源码基于 Meta FAIR 的提交 `13cf1d9c7e476f53c17714d2e0f1dc239a883ce0`。本地入口负责资源路径、空闲 GPU 检查和任务分发，并沿用数据读取、编码器加载和可选绘图的本地兼容处理。CEM 规划器、ViT 预测器和发布的评测 YAML 来自该提交。上游许可为 CC BY-NC 4.0，第三方组件见随附声明。[上游项目](https://github.com/facebookresearch/jepa-wms) · [许可证](LICENSE) · [第三方声明](jepa-wms/THIRD-PARTY-LICENSES.md)
 
-Push-T × DINO-WM 的开发筛选、96 局配对验证与适用范围见[实验记录与结论](docs/EXPERIMENTS.md)。
+完整基线、96 局配对验证、跨模型与跨环境复测见[实验记录与结论](docs/EXPERIMENTS.md)。研究代码提供[固定任务清单、规划器对照与复现命令](research/cem_interventions/README.md)。
 
 研究代码提供独立的 Push-T 固定任务入口，可比较完整规划、随机精算和低频动作筛选，并记录相同任务的动作与物理终态。[研究运行说明](research/pusht_recovery/README.md)
