@@ -3,7 +3,7 @@ import numpy as np
 import torch
 
 
-def install(planner, name, seed):
+def install(planner, name, seed, transform_proposals=None, filter_spectrum=None):
     icem=name in {"icem","icem_white"}
     exact=planner.cost_function
     rng=np.random.default_rng(seed)
@@ -36,12 +36,16 @@ def install(planner, name, seed):
             raw=torch.randn(count,30,2,device=pool.device,generator=planner.local_generator)
             freq=torch.fft.rfftfreq(30,device=pool.device).clamp_min(1/30)
             weights=freq.pow(-1.) if name=="icem" else torch.ones_like(freq)
+            if filter_spectrum is not None:
+                weights=filter_spectrum(weights,freq)
             energy=weights[0]**2+weights[-1]**2+2*(weights[1:-1]**2).sum()
             noise=torch.fft.irfft(torch.fft.rfft(raw,dim=1)*weights[None,:,None],n=30,dim=1)*(30/energy).sqrt()
             actions=current_mean[:,None]+current_std[:,None]*noise.reshape(count,6,10).transpose(0,1)
             actions[:,0]=current_mean
             if elites is not None:
                 actions[:,1:4]=elites[:,:3]
+            if transform_proposals is not None:
+                transform_proposals(actions)
             pool[:,:count]=actions
             values=exact(pool[:,:count].contiguous(),z)
             ix=values.argsort()[:10]
