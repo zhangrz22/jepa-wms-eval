@@ -13,7 +13,7 @@ from study import SETS, config_for, configure_paths, probe, shared
 from variants import configure
 
 
-def measure(out, archive, card):
+def measure(out, archive, card, precision=False):
     import torch
     from omegaconf import OmegaConf
     from evals.simu_env_planning.planning.common.parser import parse_cfg
@@ -22,6 +22,11 @@ def measure(out, archive, card):
     from evals.simu_env_planning.eval import init_module
     from evals.utils import make_datasets
     from evals.simu_env_planning.planning.utils import set_seed
+    setup=configure
+    method="rerank" if precision else "fixed16"
+    if precision:
+        sys.path.insert(0,str(HERE.parent/"precision"))
+        from scoring import configure as setup
     tasks=json.loads((HERE.parent/"cem_interventions/validation.json").read_text())
     torch.set_num_threads(2)
     for combo,(dataset,model_name) in SETS.items():
@@ -54,16 +59,17 @@ def measure(out, archive, card):
                 warm.set_goal(target);warm.act(obs,steps_left=6);del warm
             agent.set_goal(target);torch.cuda.synchronize()
             start=perf_counter()
-            act,stats,_=configure(agent,"fixed16",i,16)
+            act,stats,audit=setup(agent,method,i,16)
             with torch.inference_mode():
                 action=act(obs,steps_left=6)
                 torch.cuda.synchronize()
             seconds=perf_counter()-start
+            audit()
             _,_,_,infos=env.step_multiple(pp.denormalize_actions(action.reshape(30,2)))
             state=infos[-1]["state"]
             rounds,steps=stats()
-            assert (rounds,steps)==(16,18414)
-            result=dict(task=i,method="fixed16",success=int(env.eval_state(goal,state)["success"]),seconds=seconds,
+            assert (rounds,steps)==(16,20334 if precision else 18414)
+            result=dict(task=i,method=method,success=int(env.eval_state(goal,state)["success"]),seconds=seconds,
                         gpu=card["uuid"],steps=steps,action=shared.digest(action),final=state.tolist(),
                         initial=ref["initial_hash"],goal=ref["goal_hash"])
             dest=folder/f"{i}.json"
@@ -98,9 +104,11 @@ def report(out,archive):
 
 if __name__=="__main__":
     p=argparse.ArgumentParser()
-    p.add_argument("out",type=Path);p.add_argument("archive",type=Path);p.add_argument("--gpu",type=int)
+    p.add_argument("out",type=Path);p.add_argument("archive",type=Path);p.add_argument("--gpu",type=int);p.add_argument("--precision",action="store_true")
     a=p.parse_args()
     if a.gpu is None:
+        if a.precision:
+            p.error("use research/precision/transfer_report.py for precision comparisons")
         report(a.out,a.archive)
     else:
         configure_paths();card=next(c for c in probe()["gpus"] if c["index"]==a.gpu)
@@ -109,4 +117,4 @@ if __name__=="__main__":
             assert next(c for c in probe()["gpus"] if c["index"]==a.gpu)["idle"]
             os.environ["CUDA_VISIBLE_DEVICES"]=card["uuid"]
             os.environ["GPUS"]=os.getenv("INTERVENTION_RENDER_DEVICE",str(a.gpu))
-            measure(a.out,a.archive,card)
+            measure(a.out,a.archive,card,a.precision)

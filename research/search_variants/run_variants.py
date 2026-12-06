@@ -23,11 +23,17 @@ def run(args,card):
     cfg,ds,pp,model=shared.load_model("val" if args.confirm else "train")
     env=make_env(cfg)
     torch.set_num_threads(2)
+    setup=configure
+    if args.precision:
+        sys.path.insert(0,str(HERE.parent/"precision"))
+        from scoring import configure as setup
     warm=True
     for i in range(args.slot,len(tasks),args.slots):
         arms=["matched"] if args.matched else ["icem","exchange","diverge","random_depth","stop","fixed16"]
         if args.spectral:
             arms=["spectrum","scheduled","reverse","uniform_work","stop_round_only"]
+        if args.precision:
+            arms=["fixed16","cache","fp16","rerank"]
         if args.confirm:
             arms=json.loads(args.confirm.read_text())
         for method in np.roll(arms,i%len(arms)):
@@ -45,14 +51,14 @@ def run(args,card):
                 extra.act(obs,steps_left=6)
                 warm=False
             agent.set_goal(target)
-            limit=16 if method in ("fixed16","spectrum16") else 30
+            limit=16 if args.precision or method in ("fixed16","spectrum16") else 30
             if method=="stop_round_only":
                 limit=json.loads((args.output/"stop"/f"{i}.json").read_text())["rounds"]
             if method=="matched":
                 limit=json.loads((args.output/"stop"/f"{(i+1)%len(tasks)}.json").read_text())["rounds"]
             torch.cuda.synchronize()
             start=time.perf_counter()
-            act,stats,audit=configure(agent,"spectrum" if method=="spectrum16" else method,i,limit)
+            act,stats,audit=setup(agent,"spectrum" if method=="spectrum16" else method,i,limit)
             with torch.inference_mode():
                 action=act(obs,steps_left=6)
                 torch.cuda.synchronize()
@@ -75,6 +81,7 @@ def run(args,card):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("output",type=Path);p.add_argument("--matched",action="store_true")
+    p.add_argument("--precision",action="store_true")
     p.add_argument("--confirm",type=Path)
     p.add_argument("--spectral",action="store_true")
     for k in ("gpu","slot","slots"):p.add_argument("--"+k,type=int,required=True)
