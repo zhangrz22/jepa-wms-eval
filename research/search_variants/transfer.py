@@ -13,7 +13,7 @@ from study import SETS, config_for, configure_paths, probe, shared
 from variants import configure
 
 
-def measure(out, archive, card, precision=False):
+def measure(out, archive, card, precision=False, boundary_method=None, rule=None):
     import torch
     from omegaconf import OmegaConf
     from evals.simu_env_planning.planning.common.parser import parse_cfg
@@ -27,6 +27,12 @@ def measure(out, archive, card, precision=False):
     if precision:
         sys.path.insert(0,str(HERE.parent/"precision"))
         from scoring import configure as setup
+    if boundary_method:
+        from functools import partial
+        sys.path.insert(0,str(HERE.parent/"adaptive_precision"))
+        from boundary import configure as configure_boundary
+        setup=partial(configure_boundary,multiplier=json.loads(rule.read_text())["multiplier"])
+        method=boundary_method
     tasks=json.loads((HERE.parent/"cem_interventions/validation.json").read_text())
     torch.set_num_threads(2)
     for combo,(dataset,model_name) in SETS.items():
@@ -64,14 +70,19 @@ def measure(out, archive, card, precision=False):
                 action=act(obs,steps_left=6)
                 torch.cuda.synchronize()
             seconds=perf_counter()-start
-            audit()
+            diagnostics=audit()
             _,_,_,infos=env.step_multiple(pp.denormalize_actions(action.reshape(30,2)))
             state=infos[-1]["state"]
             rounds,steps=stats()
-            assert (rounds,steps)==(16,20334 if precision else 18414)
+            if boundary_method:
+                assert rounds==16 and steps==6*(3069+sum(diagnostics["widths"]))
+            else:
+                assert (rounds,steps)==(16,20334 if precision else 18414)
             result=dict(task=i,method=method,success=int(env.eval_state(goal,state)["success"]),seconds=seconds,
                         gpu=card["uuid"],steps=steps,action=shared.digest(action),final=state.tolist(),
                         initial=ref["initial_hash"],goal=ref["goal_hash"])
+            if diagnostics:
+                result.update(diagnostics)
             dest=folder/f"{i}.json"
             tmp=dest.with_suffix(".tmp");tmp.write_text(json.dumps(result,allow_nan=False));tmp.replace(dest)
         env.close()
@@ -105,7 +116,11 @@ def report(out,archive):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("out",type=Path);p.add_argument("archive",type=Path);p.add_argument("--gpu",type=int);p.add_argument("--precision",action="store_true")
+    p.add_argument("--boundary-method",choices=["gap","top14"])
+    p.add_argument("--rule",type=Path)
     a=p.parse_args()
+    if a.boundary_method and (not a.rule or a.gpu is None or a.precision):
+        p.error("boundary measurements require --gpu and --rule")
     if a.gpu is None:
         if a.precision:
             p.error("use research/precision/transfer_report.py for precision comparisons")
@@ -117,4 +132,4 @@ if __name__=="__main__":
             assert next(c for c in probe()["gpus"] if c["index"]==a.gpu)["idle"]
             os.environ["CUDA_VISIBLE_DEVICES"]=card["uuid"]
             os.environ["GPUS"]=os.getenv("INTERVENTION_RENDER_DEVICE",str(a.gpu))
-            measure(a.out,a.archive,card,a.precision)
+            measure(a.out,a.archive,card,a.precision,a.boundary_method,a.rule)

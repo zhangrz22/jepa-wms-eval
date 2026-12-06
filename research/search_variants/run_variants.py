@@ -33,7 +33,8 @@ def run(args,card):
         from functools import partial
         sys.path.insert(0,str(HERE.parent/"adaptive_precision"))
         from boundary import configure as configure_boundary
-        setup=partial(configure_boundary,multiplier=json.loads(args.boundary_rule.read_text())["multiplier"])
+        rule=json.loads(args.boundary_rule.read_text())
+        setup=partial(configure_boundary,multiplier=rule["multiplier"],donor_widths=rule.get("donor_widths"))
     warm=True
     for i in range(args.slot,len(tasks),args.slots):
         arms=["matched"] if args.matched else ["icem","exchange","diverge","random_depth","stop","fixed16"]

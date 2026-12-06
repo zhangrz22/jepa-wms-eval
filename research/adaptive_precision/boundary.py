@@ -21,7 +21,7 @@ def components(sorted_scores, multiplier):
     return groups
 
 
-def configure(agent,method,task,limit,multiplier):
+def configure(agent,method,task,limit,multiplier,donor_widths=None):
     from policies import install
     planner=agent.planner
     exact=planner.cost_function
@@ -55,8 +55,16 @@ def configure(agent,method,task,limit,multiplier):
                 # iCEM consumes only the ordering of returned values.
                 values=torch.empty_like(values)
                 values[order]=torch.arange(n,device=pool.device,dtype=values.dtype)
+            elif method=="borrowed":
+                width=donor_widths[task][len(widths)]
+                order=approx.clone()
+                idx=approx[:width]
+                checked=exact(pool[:,idx].contiguous(),z)
+                order[:width]=idx[checked.argsort()]
+                values=torch.empty_like(values)
+                values[order]=torch.arange(n,device=pool.device,dtype=values.dtype)
             else:
-                width={"rerank":20,"top12":12,"top10":10}[method]
+                width={"top14":14,"rerank":20,"top12":12,"top10":10}[method]
                 idx=approx[:width]
                 checked=exact(pool[:,idx].contiguous(),z)
                 values=values.new_full((n,),float("inf"))
