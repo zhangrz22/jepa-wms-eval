@@ -1,0 +1,37 @@
+"""Measure elite recovery and normalized update error on the identical archived pools."""
+import argparse
+from pathlib import Path
+import numpy as np
+import pandas as pd
+
+
+def analyze(folder):
+    rows=[]
+    for file in sorted(folder.glob("*.npz")):
+        with np.load(file) as data:
+            for i in range(16):
+                key=f"r{i:02d}"
+                costs=data[key+"_exact"]
+                elite=data[key+"_elite"]
+                actions=data[key+"_actions"].transpose(1,0,2).reshape(len(costs),-1)
+                scale=np.maximum(actions.std(axis=0),.01)
+                actions=(actions-actions.mean(axis=0))/scale
+                for d in (2,3):
+                    for method in ("short","impact","direction","random"):
+                        ix=data[f"{key}_d{d}_{method}"]
+                        kept=ix[np.argsort(costs[ix])[:10]]
+                        error=(actions[kept].mean(0)-actions[elite].mean(0))**2
+                        std_error=(actions[kept].std(0)-actions[elite].std(0))**2
+                        rows.append(dict(task=int(file.stem),round=i+1,depth=d,method=method,
+                                         recall=len(set(kept)&set(elite))/10,
+                                         missed_best=int(elite[0] not in ix),
+                                         mean_rmse=error.mean()**.5,std_rmse=std_error.mean()**.5))
+    df=pd.DataFrame(rows)
+    df.to_csv(folder.parent/"mechanism_pools.csv",index=False)
+    print(df.groupby(["depth","method"])[["recall","missed_best","mean_rmse","std_rmse"]].mean())
+
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("folder",type=Path)
+    analyze(p.parse_args().folder)

@@ -1,0 +1,674 @@
+[
+  {
+    "task_id": 0,
+    "trajectory_id": 6668,
+    "offset": 21,
+    "planning_seed": 906668,
+    "environment_seed": 946668
+  },
+  {
+    "task_id": 1,
+    "trajectory_id": 13796,
+    "offset": 26,
+    "planning_seed": 913796,
+    "environment_seed": 953796
+  },
+  {
+    "task_id": 2,
+    "trajectory_id": 9042,
+    "offset": 2,
+    "planning_seed": 909042,
+    "environment_seed": 949042
+  },
+  {
+    "task_id": 3,
+    "trajectory_id": 1229,
+    "offset": 17,
+    "planning_seed": 901229,
+    "environment_seed": 941229
+  },
+  {
+    "task_id": 4,
+    "trajectory_id": 1871,
+    "offset": 49,
+    "planning_seed": 901871,
+    "environment_seed": 941871
+  },
+  {
+    "task_id": 5,
+    "trajectory_id": 12878,
+    "offset": 22,
+    "planning_seed": 912878,
+    "environment_seed": 952878
+  },
+  {
+    "task_id": 6,
+    "trajectory_id": 15185,
+    "offset": 11,
+    "planning_seed": 915185,
+    "environment_seed": 955185
+  },
+  {
+    "task_id": 7,
+    "trajectory_id": 6928,
+    "offset": 53,
+    "planning_seed": 906928,
+    "environment_seed": 946928
+  },
+  {
+    "task_id": 8,
+    "trajectory_id": 9092,
+    "offset": 28,
+    "planning_seed": 909092,
+    "environment_seed": 949092
+  },
+  {
+    "task_id": 9,
+    "trajectory_id": 7604,
+    "offset": 11,
+    "planning_seed": 907604,
+    "environment_seed": 947604
+  },
+  {
+    "task_id": 10,
+    "trajectory_id": 12495,
+    "offset": 50,
+    "planning_seed": 912495,
+    "environment_seed": 952495
+  },
+  {
+    "task_id": 11,
+    "trajectory_id": 5196,
+    "offset": 85,
+    "planning_seed": 905196,
+    "environment_seed": 945196
+  },
+  {
+    "task_id": 12,
+    "trajectory_id": 12822,
+    "offset": 0,
+    "planning_seed": 912822,
+    "environment_seed": 952822
+  },
+  {
+    "task_id": 13,
+    "trajectory_id": 10189,
+    "offset": 149,
+    "planning_seed": 910189,
+    "environment_seed": 950189
+  },
+  {
+    "task_id": 14,
+    "trajectory_id": 4602,
+    "offset": 19,
+    "planning_seed": 904602,
+    "environment_seed": 944602
+  },
+  {
+    "task_id": 15,
+    "trajectory_id": 4976,
+    "offset": 42,
+    "planning_seed": 904976,
+    "environment_seed": 944976
+  },
+  {
+    "task_id": 16,
+    "trajectory_id": 4755,
+    "offset": 80,
+    "planning_seed": 904755,
+    "environment_seed": 944755
+  },
+  {
+    "task_id": 17,
+    "trajectory_id": 15061,
+    "offset": 59,
+    "planning_seed": 915061,
+    "environment_seed": 955061
+  },
+  {
+    "task_id": 18,
+    "trajectory_id": 15607,
+    "offset": 74,
+    "planning_seed": 915607,
+    "environment_seed": 955607
+  },
+  {
+    "task_id": 19,
+    "trajectory_id": 9069,
+    "offset": 7,
+    "planning_seed": 909069,
+    "environment_seed": 949069
+  },
+  {
+    "task_id": 20,
+    "trajectory_id": 15848,
+    "offset": 37,
+    "planning_seed": 915848,
+    "environment_seed": 955848
+  },
+  {
+    "task_id": 21,
+    "trajectory_id": 3457,
+    "offset": 26,
+    "planning_seed": 903457,
+    "environment_seed": 943457
+  },
+  {
+    "task_id": 22,
+    "trajectory_id": 11013,
+    "offset": 44,
+    "planning_seed": 911013,
+    "environment_seed": 951013
+  },
+  {
+    "task_id": 23,
+    "trajectory_id": 5320,
+    "offset": 54,
+    "planning_seed": 905320,
+    "environment_seed": 945320
+  },
+  {
+    "task_id": 24,
+    "trajectory_id": 13636,
+    "offset": 21,
+    "planning_seed": 913636,
+    "environment_seed": 953636
+  },
+  {
+    "task_id": 25,
+    "trajectory_id": 15814,
+    "offset": 46,
+    "planning_seed": 915814,
+    "environment_seed": 955814
+  },
+  {
+    "task_id": 26,
+    "trajectory_id": 18382,
+    "offset": 63,
+    "planning_seed": 918382,
+    "environment_seed": 958382
+  },
+  {
+    "task_id": 27,
+    "trajectory_id": 10602,
+    "offset": 15,
+    "planning_seed": 910602,
+    "environment_seed": 950602
+  },
+  {
+    "task_id": 28,
+    "trajectory_id": 3849,
+    "offset": 98,
+    "planning_seed": 903849,
+    "environment_seed": 943849
+  },
+  {
+    "task_id": 29,
+    "trajectory_id": 9627,
+    "offset": 20,
+    "planning_seed": 909627,
+    "environment_seed": 949627
+  },
+  {
+    "task_id": 30,
+    "trajectory_id": 17864,
+    "offset": 105,
+    "planning_seed": 917864,
+    "environment_seed": 957864
+  },
+  {
+    "task_id": 31,
+    "trajectory_id": 8208,
+    "offset": 13,
+    "planning_seed": 908208,
+    "environment_seed": 948208
+  },
+  {
+    "task_id": 32,
+    "trajectory_id": 18395,
+    "offset": 5,
+    "planning_seed": 918395,
+    "environment_seed": 958395
+  },
+  {
+    "task_id": 33,
+    "trajectory_id": 12729,
+    "offset": 43,
+    "planning_seed": 912729,
+    "environment_seed": 952729
+  },
+  {
+    "task_id": 34,
+    "trajectory_id": 14524,
+    "offset": 131,
+    "planning_seed": 914524,
+    "environment_seed": 954524
+  },
+  {
+    "task_id": 35,
+    "trajectory_id": 10228,
+    "offset": 88,
+    "planning_seed": 910228,
+    "environment_seed": 950228
+  },
+  {
+    "task_id": 36,
+    "trajectory_id": 16289,
+    "offset": 30,
+    "planning_seed": 916289,
+    "environment_seed": 956289
+  },
+  {
+    "task_id": 37,
+    "trajectory_id": 17166,
+    "offset": 112,
+    "planning_seed": 917166,
+    "environment_seed": 957166
+  },
+  {
+    "task_id": 38,
+    "trajectory_id": 8866,
+    "offset": 71,
+    "planning_seed": 908866,
+    "environment_seed": 948866
+  },
+  {
+    "task_id": 39,
+    "trajectory_id": 11496,
+    "offset": 115,
+    "planning_seed": 911496,
+    "environment_seed": 951496
+  },
+  {
+    "task_id": 40,
+    "trajectory_id": 16035,
+    "offset": 142,
+    "planning_seed": 916035,
+    "environment_seed": 956035
+  },
+  {
+    "task_id": 41,
+    "trajectory_id": 7400,
+    "offset": 38,
+    "planning_seed": 907400,
+    "environment_seed": 947400
+  },
+  {
+    "task_id": 42,
+    "trajectory_id": 1821,
+    "offset": 36,
+    "planning_seed": 901821,
+    "environment_seed": 941821
+  },
+  {
+    "task_id": 43,
+    "trajectory_id": 11049,
+    "offset": 14,
+    "planning_seed": 911049,
+    "environment_seed": 951049
+  },
+  {
+    "task_id": 44,
+    "trajectory_id": 13226,
+    "offset": 45,
+    "planning_seed": 913226,
+    "environment_seed": 953226
+  },
+  {
+    "task_id": 45,
+    "trajectory_id": 569,
+    "offset": 9,
+    "planning_seed": 900569,
+    "environment_seed": 940569
+  },
+  {
+    "task_id": 46,
+    "trajectory_id": 4014,
+    "offset": 57,
+    "planning_seed": 904014,
+    "environment_seed": 944014
+  },
+  {
+    "task_id": 47,
+    "trajectory_id": 3335,
+    "offset": 17,
+    "planning_seed": 903335,
+    "environment_seed": 943335
+  },
+  {
+    "task_id": 48,
+    "trajectory_id": 9736,
+    "offset": 57,
+    "planning_seed": 909736,
+    "environment_seed": 949736
+  },
+  {
+    "task_id": 49,
+    "trajectory_id": 15595,
+    "offset": 62,
+    "planning_seed": 915595,
+    "environment_seed": 955595
+  },
+  {
+    "task_id": 50,
+    "trajectory_id": 5678,
+    "offset": 38,
+    "planning_seed": 905678,
+    "environment_seed": 945678
+  },
+  {
+    "task_id": 51,
+    "trajectory_id": 5646,
+    "offset": 19,
+    "planning_seed": 905646,
+    "environment_seed": 945646
+  },
+  {
+    "task_id": 52,
+    "trajectory_id": 11598,
+    "offset": 9,
+    "planning_seed": 911598,
+    "environment_seed": 951598
+  },
+  {
+    "task_id": 53,
+    "trajectory_id": 10140,
+    "offset": 87,
+    "planning_seed": 910140,
+    "environment_seed": 950140
+  },
+  {
+    "task_id": 54,
+    "trajectory_id": 12804,
+    "offset": 115,
+    "planning_seed": 912804,
+    "environment_seed": 952804
+  },
+  {
+    "task_id": 55,
+    "trajectory_id": 14109,
+    "offset": 55,
+    "planning_seed": 914109,
+    "environment_seed": 954109
+  },
+  {
+    "task_id": 56,
+    "trajectory_id": 7779,
+    "offset": 27,
+    "planning_seed": 907779,
+    "environment_seed": 947779
+  },
+  {
+    "task_id": 57,
+    "trajectory_id": 535,
+    "offset": 78,
+    "planning_seed": 900535,
+    "environment_seed": 940535
+  },
+  {
+    "task_id": 58,
+    "trajectory_id": 6047,
+    "offset": 57,
+    "planning_seed": 906047,
+    "environment_seed": 946047
+  },
+  {
+    "task_id": 59,
+    "trajectory_id": 9634,
+    "offset": 43,
+    "planning_seed": 909634,
+    "environment_seed": 949634
+  },
+  {
+    "task_id": 60,
+    "trajectory_id": 10648,
+    "offset": 30,
+    "planning_seed": 910648,
+    "environment_seed": 950648
+  },
+  {
+    "task_id": 61,
+    "trajectory_id": 2258,
+    "offset": 91,
+    "planning_seed": 902258,
+    "environment_seed": 942258
+  },
+  {
+    "task_id": 62,
+    "trajectory_id": 552,
+    "offset": 19,
+    "planning_seed": 900552,
+    "environment_seed": 940552
+  },
+  {
+    "task_id": 63,
+    "trajectory_id": 12030,
+    "offset": 76,
+    "planning_seed": 912030,
+    "environment_seed": 952030
+  },
+  {
+    "task_id": 64,
+    "trajectory_id": 4396,
+    "offset": 0,
+    "planning_seed": 904396,
+    "environment_seed": 944396
+  },
+  {
+    "task_id": 65,
+    "trajectory_id": 15679,
+    "offset": 34,
+    "planning_seed": 915679,
+    "environment_seed": 955679
+  },
+  {
+    "task_id": 66,
+    "trajectory_id": 16029,
+    "offset": 121,
+    "planning_seed": 916029,
+    "environment_seed": 956029
+  },
+  {
+    "task_id": 67,
+    "trajectory_id": 9457,
+    "offset": 46,
+    "planning_seed": 909457,
+    "environment_seed": 949457
+  },
+  {
+    "task_id": 68,
+    "trajectory_id": 6879,
+    "offset": 109,
+    "planning_seed": 906879,
+    "environment_seed": 946879
+  },
+  {
+    "task_id": 69,
+    "trajectory_id": 953,
+    "offset": 48,
+    "planning_seed": 900953,
+    "environment_seed": 940953
+  },
+  {
+    "task_id": 70,
+    "trajectory_id": 6472,
+    "offset": 55,
+    "planning_seed": 906472,
+    "environment_seed": 946472
+  },
+  {
+    "task_id": 71,
+    "trajectory_id": 16592,
+    "offset": 51,
+    "planning_seed": 916592,
+    "environment_seed": 956592
+  },
+  {
+    "task_id": 72,
+    "trajectory_id": 9449,
+    "offset": 26,
+    "planning_seed": 909449,
+    "environment_seed": 949449
+  },
+  {
+    "task_id": 73,
+    "trajectory_id": 13582,
+    "offset": 81,
+    "planning_seed": 913582,
+    "environment_seed": 953582
+  },
+  {
+    "task_id": 74,
+    "trajectory_id": 15144,
+    "offset": 22,
+    "planning_seed": 915144,
+    "environment_seed": 955144
+  },
+  {
+    "task_id": 75,
+    "trajectory_id": 15070,
+    "offset": 88,
+    "planning_seed": 915070,
+    "environment_seed": 955070
+  },
+  {
+    "task_id": 76,
+    "trajectory_id": 14120,
+    "offset": 56,
+    "planning_seed": 914120,
+    "environment_seed": 954120
+  },
+  {
+    "task_id": 77,
+    "trajectory_id": 18329,
+    "offset": 21,
+    "planning_seed": 918329,
+    "environment_seed": 958329
+  },
+  {
+    "task_id": 78,
+    "trajectory_id": 7879,
+    "offset": 25,
+    "planning_seed": 907879,
+    "environment_seed": 947879
+  },
+  {
+    "task_id": 79,
+    "trajectory_id": 8213,
+    "offset": 92,
+    "planning_seed": 908213,
+    "environment_seed": 948213
+  },
+  {
+    "task_id": 80,
+    "trajectory_id": 6908,
+    "offset": 73,
+    "planning_seed": 906908,
+    "environment_seed": 946908
+  },
+  {
+    "task_id": 81,
+    "trajectory_id": 8997,
+    "offset": 13,
+    "planning_seed": 908997,
+    "environment_seed": 948997
+  },
+  {
+    "task_id": 82,
+    "trajectory_id": 3091,
+    "offset": 1,
+    "planning_seed": 903091,
+    "environment_seed": 943091
+  },
+  {
+    "task_id": 83,
+    "trajectory_id": 4717,
+    "offset": 9,
+    "planning_seed": 904717,
+    "environment_seed": 944717
+  },
+  {
+    "task_id": 84,
+    "trajectory_id": 10213,
+    "offset": 40,
+    "planning_seed": 910213,
+    "environment_seed": 950213
+  },
+  {
+    "task_id": 85,
+    "trajectory_id": 825,
+    "offset": 60,
+    "planning_seed": 900825,
+    "environment_seed": 940825
+  },
+  {
+    "task_id": 86,
+    "trajectory_id": 16612,
+    "offset": 43,
+    "planning_seed": 916612,
+    "environment_seed": 956612
+  },
+  {
+    "task_id": 87,
+    "trajectory_id": 3114,
+    "offset": 49,
+    "planning_seed": 903114,
+    "environment_seed": 943114
+  },
+  {
+    "task_id": 88,
+    "trajectory_id": 2039,
+    "offset": 109,
+    "planning_seed": 902039,
+    "environment_seed": 942039
+  },
+  {
+    "task_id": 89,
+    "trajectory_id": 382,
+    "offset": 56,
+    "planning_seed": 900382,
+    "environment_seed": 940382
+  },
+  {
+    "task_id": 90,
+    "trajectory_id": 6626,
+    "offset": 26,
+    "planning_seed": 906626,
+    "environment_seed": 946626
+  },
+  {
+    "task_id": 91,
+    "trajectory_id": 14700,
+    "offset": 74,
+    "planning_seed": 914700,
+    "environment_seed": 954700
+  },
+  {
+    "task_id": 92,
+    "trajectory_id": 8640,
+    "offset": 49,
+    "planning_seed": 908640,
+    "environment_seed": 948640
+  },
+  {
+    "task_id": 93,
+    "trajectory_id": 1676,
+    "offset": 73,
+    "planning_seed": 901676,
+    "environment_seed": 941676
+  },
+  {
+    "task_id": 94,
+    "trajectory_id": 14987,
+    "offset": 33,
+    "planning_seed": 914987,
+    "environment_seed": 954987
+  },
+  {
+    "task_id": 95,
+    "trajectory_id": 653,
+    "offset": 127,
+    "planning_seed": 900653,
+    "environment_seed": 940653
+  }
+]

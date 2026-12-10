@@ -1,0 +1,3 @@
+# Selective extension of Push-T predictions
+
+Use 36 disjoint train-source segments for development, then 96 fresh segments for confirmation. Each method retains the 16-round colored iCEM update, the same planner seed, and the reuse12 precision correction. The endpoint is synchronized wall-clock time per decision and paired simulator success. Rotate methods within GPU. Test two-step half retention, compare short-goal rank, rank plus normalized change in elite moments, random, direction representatives and a uniform sample count at matched predictor steps. Target at least 15% lower p50 and lower p95 than reuse12. Choose among measured development variants before viewing confirmation results. Report all paired gains and losses and uncertainty in percentage points.
