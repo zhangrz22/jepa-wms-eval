@@ -91,6 +91,12 @@ class AdaptiveCEMPlanner(CEMPlanner):
                 if itr >= int(t_thr):
                     n = int(n_val)
             return max(min_n, n)
+        if mode == "std_gate_two_stage":
+            # Exact N=base_n until itr >= decay_start AND std_mean <= shrink_std, then static min_n (2 static compiled shapes!)
+            shrink_std = float(self.exp_cfg.get("shrink_std", 0.60))
+            if float(std.mean().item()) <= shrink_std:
+                return min_n
+            return base_n
         if mode == "std_scaled":
             std_ref = float(self.exp_cfg.get("std_ref", 0.5))
             power = float(self.exp_cfg.get("std_power", 1.0))

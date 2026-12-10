@@ -26,6 +26,11 @@ from evals.simu_env_planning.planning.gc_agent import GC_Agent
 from evals.simu_env_planning.planning.utils import make_td, set_seed
 from evals.utils import make_datasets, prepare_obs
 from experiments.adaptive_cem import PRESETS, AdaptiveCEMPlanner
+from experiments.fast_predictor import get_or_create_fast_unroll
+from experiments.fp8_linear import get_or_create_fast_fp8_unroll
+from experiments.hybrid_planner import HYBRID_PRESETS, HybridCEMAdamPlanner
+
+ALL_PRESETS = {**PRESETS, **HYBRID_PRESETS}
 
 
 def parse_spec(raw: str) -> Dict[str, Any]:
@@ -33,14 +38,10 @@ def parse_spec(raw: str) -> Dict[str, Any]:
     raw = raw.strip()
     if raw.startswith("{"):
         spec = json.loads(raw)
-        if "preset" in spec:
-            base = dict(PRESETS[spec.pop("preset")])
-            base.update(spec)
-            spec = base
-        return spec
-    if raw in PRESETS:
-        return dict(PRESETS[raw])
-    raise ValueError(f"Unknown spec {raw!r}; pass JSON or one of {sorted(PRESETS)}")
+        return resolve_spec(spec)
+    if raw in ALL_PRESETS:
+        return resolve_spec(dict(ALL_PRESETS[raw]))
+    raise ValueError(f"Unknown spec {raw!r}; pass JSON or one of {sorted(ALL_PRESETS)}")
 
 
 def set_predictor_sdpa(wm_model, use_sdpa: Any):
@@ -189,30 +190,72 @@ def replay_pusht_action(cfg, preprocessor, env, ep_bundle: Dict[str, Any], actio
 
 
 def resolve_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
-    if "preset" in spec:
-        base = dict(PRESETS[spec["preset"]])
-        for k, v in spec.items():
-            if k != "preset":
-                base[k] = v
-        return base
-    return dict(spec)
+    out = dict(spec)
+    while "preset" in out:
+        pname = out.pop("preset")
+        base = dict(ALL_PRESETS[pname])
+        base.update(out)
+        out = base
+    return out
 
 
 def install_planner(cfg, agent, model, spec: Dict[str, Any], default_sdpa: Any):
-    """Install AdaptiveCEMPlanner with explicit spec and precision/SDPA state."""
+    """Install AdaptiveCEMPlanner or HybridCEMAdamPlanner with explicit opt-in spec."""
     spec = resolve_spec(spec)
     use_sdpa = spec.get("use_sdpa", default_sdpa)
     set_predictor_sdpa(model, use_sdpa)
-    planner = AdaptiveCEMPlanner(
-        unroll=model.unroll,
-        action_dim=model.action_dim,
-        action_masks=None,
-        local_generator=agent.local_gpu_generator,
-        decode_unroll=model.decode_unroll,
-        exp_cfg=spec,
-        wm_model=model,
-        **cfg.planner,
-    )
+
+    fast_unroll = None
+    fp8_unroll = None
+    unroll_fn = model.unroll
+    if spec.get("fast_pred", False):
+        if spec.get("fp8_cem", False):
+            fp8_unroll = get_or_create_fast_fp8_unroll(
+                model,
+                compile_mode=spec.get("compile_mode", "default"),
+                align_to=int(spec.get("align_to", 16)),
+                use_kv_cache_h1=bool(spec.get("use_kv_cache_h1", True)),
+                calib_headroom=float(spec.get("fp8_headroom", 1.2)),
+            )
+        if (spec.get("planner_type") == "hybrid") or (not spec.get("fp8_cem", False)):
+            fast_unroll = get_or_create_fast_unroll(
+                model,
+                compile_mode=spec.get("compile_mode", "default"),
+                align_to=int(spec.get("align_to", 16)),
+                use_kv_cache_h1=bool(spec.get("use_kv_cache_h1", True)),
+                dtype_tag=str(spec.get("dtype", "bf16")),
+            )
+
+    if spec.get("planner_type") == "hybrid":
+        planner = HybridCEMAdamPlanner(
+            unroll=unroll_fn,
+            action_dim=model.action_dim,
+            action_masks=None,
+            local_generator=agent.local_gpu_generator,
+            decode_unroll=model.decode_unroll,
+            exp_cfg=spec,
+            wm_model=model,
+            fast_unroll=fast_unroll,
+            cem_unroll=fp8_unroll if fp8_unroll is not None else fast_unroll,
+            **cfg.planner,
+        )
+    else:
+        planner = AdaptiveCEMPlanner(
+            unroll=unroll_fn,
+            action_dim=model.action_dim,
+            action_masks=None,
+            local_generator=agent.local_gpu_generator,
+            decode_unroll=model.decode_unroll,
+            exp_cfg=spec,
+            wm_model=model,
+            **cfg.planner,
+        )
+        cem_runner = fp8_unroll if fp8_unroll is not None else fast_unroll
+        if cem_runner is not None:
+            def _fast_unroll_wrapper(z, act_suffix=None, debug=False, _p=planner, _fu=cem_runner, _diag=bool(spec.get("diagnostic", False))):
+                use_final = (not _diag) and (not getattr(_p.objective, "sum_all_diffs", False))
+                return _fu.unroll(z, act_suffix=act_suffix, return_final_only=use_final, debug=debug)
+            planner.unroll = _fast_unroll_wrapper
     agent.planner = planner
     return planner
 
@@ -234,22 +277,60 @@ def run_single_act_timed(cfg, agent, model, ep_bundle: Dict[str, Any], ep: Dict[
     agent.local_gpu_generator.manual_seed(int(ep["plan_seed"]))
     steps_left = int(cfg.planner.horizon)
 
+    torch.cuda.reset_peak_memory_stats()
     torch.cuda.synchronize()
     t0 = time.perf_counter()
     with torch.no_grad(), autocast_ctx(dtype_name):
         action = agent.act(obs_prepared, steps_left=steps_left)
     torch.cuda.synchronize()
     act_time_s = time.perf_counter() - t0
-    return action, act_time_s, dict(planner.last_plan_meta)
+    meta = dict(planner.last_plan_meta)
+    meta["peak_vram_gb"] = float(torch.cuda.max_memory_allocated() / 1e9)
+    return action, act_time_s, meta
 
 
 def warmup_gpu(cfg, agent, model, ep_bundle: Dict[str, Any], ep: Dict[str, Any], specs: List[Dict[str, Any]], default_sdpa: Any):
-    """Warm each arm spec independently (4 iters) so both base & cand batch shapes/kernels stabilize."""
-    for spec in specs:
+    """Warm each arm spec independently so all batch shapes, compiled kernels, and autograd graphs stabilize."""
+    for idx, spec in enumerate(specs):
         warm_spec = resolve_spec(spec)
-        warm_spec["max_iters"] = min(4, int(warm_spec.get("max_iters", 4)))
-        warm_spec["diagnostic"] = False
-        run_single_act_timed(cfg, agent, model, ep_bundle, ep, warm_spec, default_sdpa)
+        if warm_spec.get("planner_type") == "hybrid":
+            warm_spec["cem_iters"] = 2
+            warm_spec["cem_iters_min"] = 2
+            warm_spec["cem_iters_max"] = 2
+            warm_spec["adam_steps"] = min(2, int(warm_spec.get("adam_steps", 2)))
+            warm_spec["adam_early_stop"] = False
+            warm_spec["restart_plateau_ratio"] = 0.0
+        else:
+            warm_spec["max_iters"] = min(4, int(warm_spec.get("max_iters", 4)))
+            warm_spec["diagnostic"] = False
+        _, wt, wm = run_single_act_timed(cfg, agent, model, ep_bundle, ep, warm_spec, default_sdpa)
+        # Run a second tiny warm pass when compiled so cudagraph/autotune caches settle before timed eps
+        if warm_spec.get("fast_pred", False):
+            # Pre-compile secondary static batch shapes (e.g. B=96 for std_gate_two_stage or V3 fallback) outside timing
+            aux_batches = []
+            if warm_spec.get("sample_mode") == "std_gate_two_stage":
+                aux_batches.append(int(warm_spec.get("min_samples", 96)))
+            if float(warm_spec.get("adam_fallback_rel_drop", 0.0)) > 0.0:
+                aux_batches.append(int(warm_spec.get("fallback_cem_n", 96)))
+            if aux_batches:
+                obs_p = prepare_obs(cfg.task_specification.obs, ep_bundle["init_obs"])
+                obs_in = obs_p.to(next(model.parameters()).device, non_blocking=True).unsqueeze(0)
+                fu = get_or_create_fast_unroll(
+                    model,
+                    compile_mode=warm_spec.get("compile_mode", "default"),
+                    align_to=int(warm_spec.get("align_to", 16)),
+                    use_kv_cache_h1=bool(warm_spec.get("use_kv_cache_h1", True)),
+                    dtype_tag=str(warm_spec.get("dtype", "bf16")),
+                )
+                with torch.no_grad(), autocast_ctx(warm_spec.get("dtype", "bf16")):
+                    z_w = model.encode(obs_in, act=True)
+                    for ab in sorted(set(aux_batches)):
+                        a_aux = torch.zeros(int(cfg.planner.horizon), ab, int(model.action_dim), device=obs_in.device)
+                        _ = fu.unroll(z_w, act_suffix=a_aux, return_final_only=True)
+                        _ = fu.unroll(z_w, act_suffix=a_aux, return_final_only=True)
+                torch.cuda.synchronize()
+            _, wt2, _ = run_single_act_timed(cfg, agent, model, ep_bundle, ep, warm_spec, default_sdpa)
+            print(f"[WARMUP arm={idx}] compile+first={wt:.2f}s, steady_warm={wt2:.2f}s, peak_vram={wm.get('peak_vram_gb', 0):.2f}GB", flush=True)
 
 
 def slice_shard(items: List[Any], shard_str: str) -> List[Any]:
@@ -486,6 +567,15 @@ def cmd_paired(args):
                     "total_pred_steps": meta["total_pred_steps"],
                     "stop_reason": meta["stop_reason"],
                     "final_elite_mean": meta["final_elite_mean"],
+                    "final_min_cost": meta.get("final_min_cost"),
+                    "cem_best_cost": meta.get("cem_best_cost"),
+                    "cem_iters": meta.get("cem_iters"),
+                    "adam_steps_run": meta.get("adam_steps_run"),
+                    "did_restart": meta.get("did_restart"),
+                    "restart_improved": meta.get("restart_improved"),
+                    "cem_time_s": meta.get("cem_time_s"),
+                    "adam_time_s": meta.get("adam_time_s"),
+                    "peak_vram_gb": meta.get("peak_vram_gb"),
                     "final_std_mean": meta["final_std_mean"],
                     **rep,
                 }
