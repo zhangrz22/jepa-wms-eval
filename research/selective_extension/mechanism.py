@@ -1,5 +1,6 @@
 """Measure elite recovery and normalized update error on the identical archived pools."""
 import argparse
+import json
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -28,6 +29,21 @@ def analyze(folder):
                                          mean_rmse=error.mean()**.5,std_rmse=std_error.mean()**.5))
     df=pd.DataFrame(rows)
     df.to_csv(folder.parent/"mechanism_pools.csv",index=False)
+    paired = []
+    for (task, depth, method), pools in df.groupby(["task", "depth", "method"]):
+        label = f"{method}-{depth}-50"
+        path = folder.parent / label / f"{task}.json"
+        if not path.exists():
+            continue
+        reference = json.loads((folder.parent/"reuse12"/f"{task}.json").read_text())
+        policy = json.loads(path.read_text())
+        assert reference["task"] == policy["task"]
+        paired.append(dict(task=task, depth=depth, method=method,
+                           baseline_success=reference["success"], policy_success=policy["success"],
+                           success_change=int(policy["success"])-int(reference["success"]),
+                           recall=pools.recall.mean(), missed_best_rounds=int(pools.missed_best.sum()),
+                           mean_rmse=pools.mean_rmse.mean(), std_rmse=pools.std_rmse.mean()))
+    pd.DataFrame(paired).to_csv(folder.parent/"mechanism_tasks.csv",index=False)
     print(df.groupby(["depth","method"])[["recall","missed_best","mean_rmse","std_rmse"]].mean())
 
 
