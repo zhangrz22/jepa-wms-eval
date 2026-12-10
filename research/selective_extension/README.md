@@ -1,3 +1,14 @@
 # Selective extension of Push-T predictions
 
 Use 36 disjoint train-source segments for development, then 96 fresh segments for confirmation. Each method retains the 16-round colored iCEM update, the same planner seed, and the reuse12 precision correction. The endpoint is synchronized wall-clock time per decision and paired simulator success. Rotate methods within GPU. Test two-step half retention, compare short-goal rank, rank plus normalized change in elite moments, random, direction representatives and a uniform sample count at matched predictor steps. Target at least 15% lower p50 and lower p95 than reuse12. Choose among measured development variants before viewing confirmation results. Report all paired gains and losses and uncertainty in percentage points.
+
+## Reproduce the paired measurements
+
+Use the jepa-wms Conda environment and the repository dataset and checkpoint links. From the repository root run the two-card launcher on idle RTX 3090 devices 8 and 9.
+
+```bash
+bash research/selective_extension/two_cards.sh development reuse12 impact-2-50 short-2-50 random-2-50 uniform-2-50 direction-2-50 impact-3-50
+python research/selective_extension/report.py ../logs/selective_extension/development development
+```
+
+Each row stores the GPU UUID, exact manifest entry, initial and goal frame hashes, action hash, final simulator state and synchronized decision latency. Raw data live outside Git. The comparison script pairs methods by task, checks initial and goal frames and GPU identity, and bootstraps complete trajectory pairs. The first number in each method suffix denotes prefix depth and the second denotes the percentage continued. The uniform-work arm evaluates a random subset of full rollouts with approximately the same number of predictor steps. The direction arm retains angular-bin representatives before filling remaining places. All selective arms include the mean and carried elite slots and reserve a random fraction of remaining places.
