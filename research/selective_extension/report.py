@@ -2,6 +2,18 @@ import argparse
 import json
 from pathlib import Path
 import numpy as np
+from scipy.stats import beta
+
+
+def paired_bounds(gains, losses, n):
+    """Conservative 95% interval for p(gain) minus p(loss), including zero events."""
+    def bounds(count):
+        lower = beta.ppf(.0125, count, n-count+1) if count else 0.
+        upper = beta.ppf(.9875, count+1, n-count) if count < n else 1.
+        return lower, upper
+    gl, gu = bounds(gains)
+    ll, lu = bounds(losses)
+    return [float(gl-lu), float(gu-ll)]
 
 
 def analyze(folder, split):
@@ -36,6 +48,7 @@ def analyze(folder, split):
                 median_speed_ratio=float(np.median(ratio)),
                 speed_ratio_ci=np.quantile(np.median(ratio[indices], axis=1), [.025, .975]).tolist(),
                 success_difference=float(difference.mean()),
+                conservative_success_ci=paired_bounds(int((difference>0).sum()), int((difference<0).sum()), len(rows)),
                 success_difference_ci=np.quantile(difference[indices].mean(axis=1), [.025, .975]).tolist(),
             )
         summary[method]["paired_comparisons"] = comparisons
