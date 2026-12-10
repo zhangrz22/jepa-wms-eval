@@ -20,3 +20,7 @@ The search uses colored noise and carried elites from iCEM. Keep the proposal ge
 Allocating greater budgets to surviving candidates has a precedent in successive halving and Hyperband. The mechanism tested here uses predicted changes in the elite action distribution to allocate rollout depth. Compare this signal with short-prefix rank at identical depth and retention before attributing benefits to it. [Li et al., Hyperband](https://arxiv.org/abs/1603.06560)
 
 TransPrune studies how token representations change inside vision-language models. Its training-free approach motivates testing internal signals, while our intervention acts on candidate action sequences during planning. [Li et al., TransPrune](https://arxiv.org/abs/2507.20630)
+
+## Predictor work per decision
+
+Across the 16 rounds, full FP16 scoring evaluates 18,414 candidate-steps. Extending half the candidates after depth 2 costs 12,274 candidate-steps. The uniform full-rollout control costs 12,282. At depth 3 the corresponding counts are 13,809 and 13,818. Each also spends 1,164 original-precision candidate-steps on elite correction. These counts exclude the final planner call, observation encoding, GPU batch-shape effects, and selector overhead. The paired wall-clock measurements include those costs.
