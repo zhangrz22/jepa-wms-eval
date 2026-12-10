@@ -17,3 +17,11 @@ For multiple cards assign a unique slot per card and pass the same total slot co
 ## Post-discovery confirmation
 
 The sole top-14 omission in the first test bank was retained elite slot 3. This motivated caching the scores of the three carried elites and using 12 fresh exact evaluations per subsequent round, with a 14-wide first round. Freeze this choice before evaluating confirmation.json, which contains 96 further source trajectories. On each card rotate the order of original precision, fixed14, fixed12, and reuse12. Report per-task action, ordered elites, physical success, paired latency ratios and p95. The primary comparison is reuse12 versus fixed14. Fixed12 controls the fresh rescoring budget except for two first-round candidates. Compare the discovered failure separately and exclude it from confirmation statistics.
+
+Run the four-arm confirmation with the same environment and GPU slot convention.
+
+```bash
+mkdir -p ../logs/precision_stress/confirmation
+python research/precision_stress/audit.py ../logs/precision_stress/confirmation --deploy --confirm --gpu 0 --slot 0 --slots 1
+python research/precision_stress/confirm_report.py ../logs/precision_stress/confirmation
+```
