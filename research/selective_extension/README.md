@@ -12,3 +12,11 @@ python research/selective_extension/report.py ../logs/selective_extension/develo
 ```
 
 Each row stores the GPU UUID, exact manifest entry, initial and goal frame hashes, action hash, final simulator state and synchronized decision latency. Raw data live outside Git. The comparison script pairs methods by task, checks initial and goal frames and GPU identity, and bootstraps complete trajectory pairs. The first number in each method suffix denotes prefix depth and the second denotes the percentage continued. The uniform-work arm evaluates a random subset of full rollouts with approximately the same number of predictor steps. The direction arm retains angular-bin representatives before filling remaining places. All selective arms include the mean and carried elite slots and reserve a random fraction of remaining places.
+
+## Prior work and experimental attribution
+
+The search uses colored noise and carried elites from iCEM. Keep the proposal generator and update fixed across the timed arms to isolate the effect of selecting continuations. [Pinneri et al., Sample-efficient Cross-Entropy Method for Real-time Planning](https://arxiv.org/abs/2008.06389)
+
+Allocating greater budgets to surviving candidates has a precedent in successive halving and Hyperband. The mechanism tested here uses predicted changes in the elite action distribution to allocate rollout depth. Compare this signal with short-prefix rank at identical depth and retention before attributing benefits to it. [Li et al., Hyperband](https://arxiv.org/abs/1603.06560)
+
+TransPrune studies how token representations change inside vision-language models. Its training-free approach motivates testing internal signals, while our intervention acts on candidate action sequences during planning. [Li et al., TransPrune](https://arxiv.org/abs/2507.20630)
