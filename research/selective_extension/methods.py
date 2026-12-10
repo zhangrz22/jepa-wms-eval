@@ -16,7 +16,7 @@ def select(pool, short, method, gen, keep):
             x = (x-x.mean(0))/x.std(0).clamp_min(.01)
             elite = x[order[:10]]
             if method == "impact":
-                # Exact change of the first two raw moments replacing the boundary elite.
+                # Replacement displacements in action and squared distance to the current elite mean.
                 delta = x-elite[-1]
                 variance_delta = (x-elite.mean(0)).square()-(elite[-1]-elite.mean(0)).square()
                 influence = (delta.square().mean(1)+.25*variance_delta.square().mean(1)).sqrt()

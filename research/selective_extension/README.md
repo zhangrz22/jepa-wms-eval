@@ -24,3 +24,7 @@ TransPrune studies how token representations change inside vision-language model
 ## Predictor work per decision
 
 Across the 16 rounds, full FP16 scoring evaluates 18,414 candidate-steps. Extending half the candidates after depth 2 costs 12,274 candidate-steps. The uniform full-rollout control costs 12,282. At depth 3 the corresponding counts are 13,809 and 13,818. Each also spends 1,164 original-precision candidate-steps on elite correction. These counts exclude the final planner call, observation encoding, GPU batch-shape effects, and selector overhead. The paired wall-clock measurements include those costs.
+
+## Update-impact score
+
+At the prefix, rank candidates by their current goal cost. Standardize each action coordinate over the proposal batch and use the first ten ranked candidates as provisional elites. For each proposal, estimate the effect of replacing the tenth elite using the action displacement and the change in squared distance to the current elite mean. Combine the mean squared displacement with one quarter of the mean squared change, then take the square root. The priority adds one quarter of the resulting influence percentile to the negative prefix-cost rank percentile. This is a proxy for changes in mean and variance. The diagnostic computes actual changes after recovering elites under full-horizon scores.
