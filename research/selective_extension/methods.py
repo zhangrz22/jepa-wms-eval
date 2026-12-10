@@ -71,7 +71,12 @@ def configure(agent, method, task, depth=2, fraction=.5):
         n = pool.shape[1]
         keep = max(20,round(n*fraction))
         with torch.autocast("cuda",dtype=torch.float16):
-            if method == "uniform":
+            if method == "horizon":
+                # Screen all proposals at the same depth with matched predictor work.
+                # The final elite correction still uses the true six-step objective.
+                ix = torch.arange(n,device=pool.device)
+                predicted = planner.unroll(z,pool[:round(depth+(6-depth)*fraction)])
+            elif method == "uniform":
                 count = round((depth*n+(6-depth)*keep)/6)
                 ix = torch.cat([torch.arange(4,device=pool.device),
                                 4+torch.randperm(n-4,device=pool.device,generator=gen)[:count-4]])
