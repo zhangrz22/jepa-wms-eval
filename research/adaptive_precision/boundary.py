@@ -28,7 +28,9 @@ def configure(agent,method,task,limit,multiplier,donor_widths=None):
     elite_orders=[]
     widths=[]
     step_counts=[]
+    cached = None
     def score(pool,z):
+        nonlocal cached
         n=pool.shape[1]
         if method=="fixed16":
             values=exact(pool,z)
@@ -40,7 +42,20 @@ def configure(agent,method,task,limit,multiplier,donor_widths=None):
                 pred=planner.unroll(z,pool)
             values=planner.objective(pred.apply(lambda x:x.float()),pool)
             approx=values.argsort()
-            if method in ("gap","relative"):
+            if method == "reuse12":
+                if cached is None:
+                    idx = approx[:14]
+                else:
+                    idx = approx[(approx < 1) | (approx > 3)][:12]
+                checked = exact(pool[:, idx].contiguous(), z)
+                values = values.new_full((n,), float("inf"))
+                values[idx] = checked
+                if cached is not None:
+                    values[1:4] = cached
+                order = values.argsort()
+                cached = values[order[:3]].clone()
+                width = len(idx)
+            elif method in ("gap","relative"):
                 groups=components(values[approx].detach().cpu().numpy(),multiplier)
                 order=approx.clone()
                 width=sum(b-a for a,b in groups)

@@ -21,8 +21,12 @@ def run(args, card):
     torch.set_num_threads(2)
     cfg, ds, pp, model = shared.load_model("train")
     env = make_env(cfg)
-    tasks = json.loads((HERE / "tasks.json").read_text())
-    if args.deploy:
+    tasks = json.loads((HERE / ("confirmation.json" if args.confirm else "tasks.json")).read_text())
+    if args.case is not None:
+        if not args.deploy:
+            raise ValueError("--case requires --deploy")
+        tasks = [tasks[args.case]]
+    elif args.deploy and not args.confirm:
         tasks = [t for t in tasks if t["partition"] == "test" and t["task_id"] % 2 == 0]
     warm = True
     for task in tasks[args.slot::args.slots]:
@@ -76,9 +80,13 @@ def paired_run(args, cfg, ds, pp, model, env, task, agent, obs, target, goal, wa
         with torch.inference_mode():
             agent.planner.iterations = 2
             agent.act(obs, steps_left=6)
-    methods = ["top14", "fixed16"]
-    if task["task_id"] // 2 % 2:
+    methods = ["top14", "fixed16", "reuse12"] if args.case is not None else ["top14", "fixed16"]
+    if ((task["task_id"] // 2 - 4) // args.slots + args.slot) % 2:
         methods.reverse()
+    if args.confirm:
+        methods = ["fixed16", "top14", "top12", "reuse12"]
+        shift = (task["task_id"] // args.slots + args.slot) % len(methods)
+        methods = methods[shift:] + methods[:shift]
     result = dict(task=task, gpu=card["uuid"])
     for method in methods:
         agent = GC_Agent(cfg, model, ds, pp)
@@ -103,6 +111,8 @@ def paired_run(args, cfg, ds, pp, model, env, task, agent, obs, target, goal, wa
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
+    parser.add_argument("--confirm", action="store_true")
+    parser.add_argument("--case", type=int)
     parser.add_argument("--deploy", action="store_true")
     for key in ("gpu", "slot", "slots"):
         parser.add_argument("--" + key, required=True, type=int)

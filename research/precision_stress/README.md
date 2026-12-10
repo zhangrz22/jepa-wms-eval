@@ -13,3 +13,7 @@ python research/precision_stress/report.py ../logs/precision_stress
 ```
 
 For multiple cards assign a unique slot per card and pass the same total slot count. Each result records both score arrays and GPU ranking indices at every round, the reference action hash and simulated success. Original precision always controls the next round. Width coverage measures availability of elite members. Numerical reordering after rescoring a smaller GPU batch and downstream action equivalence require a separate deployed run. Pool size follows the round schedule, so this comparison cannot isolate the causal effect of pool size.
+
+## Post-discovery confirmation
+
+The sole top-14 omission in the first test bank was retained elite slot 3. This motivated caching the scores of the three carried elites and using 12 fresh exact evaluations per subsequent round, with a 14-wide first round. Freeze this choice before evaluating confirmation.json, which contains 96 further source trajectories. On each card rotate the order of original precision, fixed14, fixed12, and reuse12. Report per-task action, ordered elites, physical success, paired latency ratios and p95. The primary comparison is reuse12 versus fixed14. Fixed12 controls the fresh rescoring budget except for two first-round candidates. Compare the discovered failure separately and exclude it from confirmation statistics.
