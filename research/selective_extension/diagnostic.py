@@ -17,8 +17,11 @@ def configure(agent, task):
         pred = unroll(z,pool)
         exact = objective(pred,pool)
         elites = exact.argsort()[:10]
+        del pred
         with torch.autocast("cuda",dtype=torch.float16):
             half = unroll(z,pool)
+        context = half["visual"].shape[0] - pool.shape[0]
+        assert context >= 1
         if r == 0:
             sample = pool[:,:8].contiguous()
             ix = torch.arange(8,device=pool.device)
@@ -36,7 +39,7 @@ def configure(agent, task):
         records[prefix+"_actions"] = pool.cpu().numpy()
         records[prefix+"_half"] = objective(half.apply(lambda x:x[-1:].float()),pool).cpu().numpy()
         for depth in (2,3):
-            short = objective(half.apply(lambda x:x[depth:depth+1].float()),pool[:depth])
+            short = objective(half.apply(lambda x:x[context+depth-1:context+depth].float()),pool[:depth])
             records[f"{prefix}_d{depth}"] = short.cpu().numpy()
             for method in ("short","impact","direction","random"):
                 gen = torch.Generator(device="cuda").manual_seed(911000+task*16+r)
