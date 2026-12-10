@@ -4,6 +4,7 @@ import fcntl
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -21,6 +22,9 @@ def run(args, card):
     cfg, ds, pp, model = shared.load_model("train")
     env = make_env(cfg)
     tasks = json.loads((HERE / "tasks.json").read_text())
+    if args.deploy:
+        tasks = [t for t in tasks if t["partition"] == "test" and t["task_id"] % 2 == 0]
+    warm = True
     for task in tasks[args.slot::args.slots]:
         dest = args.output / f"{task['task_id']}.json"
         if dest.exists():
@@ -29,6 +33,10 @@ def run(args, card):
         agent = GC_Agent(cfg, model, ds, pp)
         obs, target, goal = shared.prepare_task(cfg, ds, agent, env, task)
         agent.set_goal(target)
+        if args.deploy:
+            paired_run(args, cfg, ds, pp, model, env, task, agent, obs, target, goal, warm, card)
+            warm = False
+            continue
         planner = agent.planner
         exact = planner.cost_function
         rounds = []
@@ -57,9 +65,45 @@ def run(args, card):
     env.close()
 
 
+def paired_run(args, cfg, ds, pp, model, env, task, agent, obs, target, goal, warm, card):
+    import torch
+    from evals.simu_env_planning.planning.gc_agent import GC_Agent
+
+    sys.path.insert(0, str(HERE.parent / "adaptive_precision"))
+    from boundary import configure
+
+    if warm:
+        with torch.inference_mode():
+            agent.planner.iterations = 2
+            agent.act(obs, steps_left=6)
+    methods = ["top14", "fixed16"]
+    if task["task_id"] // 2 % 2:
+        methods.reverse()
+    result = dict(task=task, gpu=card["uuid"])
+    for method in methods:
+        agent = GC_Agent(cfg, model, ds, pp)
+        obs, target, goal = shared.prepare_task(cfg, ds, agent, env, task)
+        agent.set_goal(target)
+        with torch.inference_mode():
+            torch.cuda.synchronize()
+            start = time.perf_counter()
+            act, _, audit = configure(agent, method, task["task_id"], 16, 0)
+            action = act(obs, steps_left=6)
+            torch.cuda.synchronize()
+            seconds = time.perf_counter() - start
+        _, _, _, infos = env.step_multiple(pp.denormalize_actions(action.reshape(30, 2)))
+        result[method] = dict(seconds=seconds, orders=audit()["orders"], action=shared.digest(action),
+                              success=bool(env.eval_state(goal, infos[-1]["state"])["success"]))
+    dst = args.output / f"{task['task_id']}.json"
+    tmp = dst.with_suffix(".tmp")
+    tmp.write_text(json.dumps(result, allow_nan=False))
+    tmp.replace(dst)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
+    parser.add_argument("--deploy", action="store_true")
     for key in ("gpu", "slot", "slots"):
         parser.add_argument("--" + key, required=True, type=int)
     args = parser.parse_args()
