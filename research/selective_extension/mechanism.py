@@ -29,6 +29,20 @@ def analyze(folder):
                                          mean_rmse=error.mean()**.5,std_rmse=std_error.mean()**.5))
     df=pd.DataFrame(rows)
     df.to_csv(folder.parent/"mechanism_pools.csv",index=False)
+    metrics = ["recall", "missed_best", "mean_rmse", "std_rmse"]
+    by_task = df.groupby(["depth", "method", "task"])[metrics].mean()
+    comparisons = []
+    for depth in (2, 3):
+        impact = by_task.loc[depth, "impact"]
+        draws = np.random.default_rng(78122).integers(len(impact), size=(10000, len(impact)))
+        for control in ("short", "random", "direction"):
+            difference = impact - by_task.loc[depth, control]
+            for metric in metrics:
+                values = difference[metric].to_numpy()
+                lo, hi = np.quantile(values[draws].mean(1), [.025, .975])
+                comparisons.append(dict(depth=depth, control=control, metric=metric,
+                                        difference=values.mean(), lower=lo, upper=hi))
+    pd.DataFrame(comparisons).to_csv(folder.parent/"mechanism_contrasts.csv", index=False)
     paired = []
     for (task, depth, method), pools in df.groupby(["task", "depth", "method"]):
         label = f"{method}-{depth}-50"
