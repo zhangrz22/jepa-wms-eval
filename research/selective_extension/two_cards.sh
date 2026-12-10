@@ -4,6 +4,9 @@ cd "$(dirname "$0")/../.."
 export JEPAWM_DSET="$PWD/../datasets" JEPAWM_CKPT="$PWD/../checkpoints" DINOV2_LOCAL_REPO="$PWD/../third_party/dinov2" OPENBLAS_NUM_THREADS=1
 split=$1
 shift
+if [[ "$split" == confirmation && " $* " != *" impact-"* ]]; then
+    set -- "$@" impact-2-50
+fi
 out="../logs/selective_extension/$split"
 mkdir -p "$out"
 pids=()

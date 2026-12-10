@@ -7,7 +7,7 @@ import numpy as np
 def analyze(folder, split):
     tasks = json.loads(Path(__file__).with_name(split+".json").read_text())
     results = {}
-    for method in sorted(p.name for p in folder.iterdir() if p.is_dir()):
+    for method in sorted(p.name for p in folder.iterdir() if p.is_dir() and p.name != "audit"):
         rows = [json.loads((folder/method/f"{i}.json").read_text()) for i in range(len(tasks))]
         assert all(r["task"]==t and r["method"]==method for r,t in zip(rows,tasks))
         results[method]=rows
