@@ -23,6 +23,22 @@ def analyze(folder, split):
                              gains=int(sum(delta>0)),losses=int(sum(delta<0)),
                              delta_ci=np.quantile(delta[indices].mean(1),[.025,.975]).tolist(),
                              p50=float(np.median(seconds)),p95=float(np.quantile(seconds,.95)))
+        comparisons = {}
+        for control, matched in results.items():
+            if control == method:
+                continue
+            # Both arms use identical sources, initial frames, goals and devices.
+            difference = np.array([int(a["success"]) - int(b["success"]) for a, b in zip(rows, matched)])
+            ratio = np.array([b["seconds"] / a["seconds"] for a, b in zip(rows, matched)])
+            comparisons[control] = dict(
+                gains=int((difference > 0).sum()),
+                losses=int((difference < 0).sum()),
+                median_speed_ratio=float(np.median(ratio)),
+                speed_ratio_ci=np.quantile(np.median(ratio[indices], axis=1), [.025, .975]).tolist(),
+                success_difference=float(difference.mean()),
+                success_difference_ci=np.quantile(difference[indices].mean(axis=1), [.025, .975]).tolist(),
+            )
+        summary[method]["paired_comparisons"] = comparisons
     return summary
 
 
