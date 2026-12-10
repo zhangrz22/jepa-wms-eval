@@ -28,3 +28,16 @@ Across the 16 rounds, full FP16 scoring evaluates 18,414 candidate-steps. Extend
 ## Update-impact score
 
 At the prefix, rank candidates by their current goal cost. Standardize each action coordinate over the proposal batch and use the first ten ranked candidates as provisional elites. For each proposal, estimate the effect of replacing the tenth elite using the action displacement and the change in squared distance to the current elite mean. Combine the mean squared displacement with one quarter of the mean squared change, then take the square root. The priority adds one quarter of the resulting influence percentile to the negative prefix-cost rank percentile. This is a proxy for changes in mean and variance. The diagnostic computes actual changes after recovering elites under full-horizon scores.
+
+The selected development arm uses a two-step prefix and 50% retention. Reproduce its frozen confirmation and full-path diagnostics from the repository root using the following commands. Run these commands in sequence with the jepa-wms environment active.
+
+```bash
+bash research/selective_extension/two_cards.sh confirmation reuse12 impact-2-50 short-2-50 uniform-2-50 random-2-50
+python research/selective_extension/report.py ../logs/selective_extension/confirmation confirmation
+bash research/selective_extension/two_cards.sh development audit
+python research/selective_extension/mechanism.py ../logs/selective_extension/development/audit
+bash research/selective_extension/two_cards.sh confirmation horizon-2-50
+python research/selective_extension/report.py ../logs/selective_extension/confirmation confirmation
+```
+
+The diagnostic replays each selector on identical pools from an original-precision search, scoring every candidate to six steps. Its conditional elite recall and moment errors describe that reference search path. Deployed approaches can visit different pools after their first divergent update.
