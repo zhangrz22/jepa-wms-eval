@@ -43,6 +43,17 @@ def select(pool, short, method, gen, keep):
     return torch.cat([mandatory,chosen,extra])
 
 
+def continue_prediction(module, states, pool, ix, depth):
+    vis = states["visual"][-2:,ix].transpose(0,1)
+    prop = states["proprio"][-2:,ix].transpose(0,1)
+    encoded = module.encode_act(pool[:,ix].transpose(0,1))
+    for h in range(depth,6):
+        v,_,p = module.forward_pred(vis,encoded[:,h-1:h+1],prop)
+        vis = torch.cat((vis[:,-1:],v[:,-1:]),1)
+        prop = torch.cat((prop[:,-1:],p[:,-1:]),1)
+    return TensorDict(dict(visual=vis[:,-1:].transpose(0,1),proprio=prop[:,-1:].transpose(0,1)))
+
+
 def configure(agent, method, task, depth=2, fraction=.5):
     from boundary import configure as baseline
     if method == "reuse12":
@@ -70,14 +81,7 @@ def configure(agent, method, task, depth=2, fraction=.5):
                 with torch.autocast("cuda",enabled=False):
                     short = planner.objective(states.apply(lambda x:x[-1:].float()),pool[:depth])
                     ix = select(pool,short,method,gen,keep)
-                vis = states["visual"][-2:,ix].transpose(0,1)
-                prop = states["proprio"][-2:,ix].transpose(0,1)
-                encoded = module.encode_act(pool[:,ix].transpose(0,1))
-                for h in range(depth,6):
-                    v,_,p = module.forward_pred(vis,encoded[:,h-1:h+1],prop)
-                    vis = torch.cat((vis[:,-1:],v[:,-1:]),1)
-                    prop = torch.cat((prop[:,-1:],p[:,-1:]),1)
-                predicted = TensorDict(dict(visual=vis[:,-1:].transpose(0,1),proprio=prop[:,-1:].transpose(0,1)))
+                predicted = continue_prediction(module, states, pool, ix, depth)
         approx = planner.objective(predicted.apply(lambda x:x.float()),pool[:,ix])
         order = ix[approx.argsort()]
         fresh = order[:14] if cached is None else order[(order<1)|(order>3)][:12]
