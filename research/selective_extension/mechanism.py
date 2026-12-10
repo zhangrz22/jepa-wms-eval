@@ -18,6 +18,8 @@ def analyze(folder):
                 scale=np.maximum(actions.std(axis=0),.01)
                 actions=(actions-actions.mean(axis=0))/scale
                 for d in (2,3):
+                    prefix_cost = data[f"{key}_d{d}"]
+                    prefix_rank = np.argsort(prefix_cost, kind="stable").argsort()+1
                     for method in ("short","impact","direction","random"):
                         ix=data[f"{key}_d{d}_{method}"]
                         kept=ix[np.argsort(costs[ix])[:10]]
@@ -26,6 +28,8 @@ def analyze(folder):
                         rows.append(dict(task=int(file.stem),round=i+1,depth=d,method=method,
                                          recall=len(set(kept)&set(elite))/10,
                                          missed_best=int(elite[0] not in ix),
+                                         best_prefix_percentile=prefix_rank[elite[0]]/len(costs),
+                                         missed_top3=int((~np.isin(elite[:3],ix)).sum()),
                                          mean_rmse=error.mean()**.5,std_rmse=std_error.mean()**.5))
     df=pd.DataFrame(rows)
     df.to_csv(folder.parent/"mechanism_pools.csv",index=False)
