@@ -371,6 +371,7 @@ class FastAdaLNUnroll:
         assert not pred.proprio_encoder_inpred, "FastAdaLNUnroll requires proprio_encoder_inpred=False"
         assert pred.cond_tokens == 0 and pred.proprio_encoding == "feature"
         assert pred.use_rope, "FastAdaLNUnroll requires use_rope=True"
+        assert getattr(pred, "attn_mask", None) is not None, "FastAdaLNUnroll requires causal attn_mask"
 
         self.wm_model = wm_model
         self.inner = inner
@@ -408,6 +409,7 @@ class FastAdaLNUnroll:
             z0_vis = z_ctxt
             z0_prop = None
 
+        assert z0_vis.shape[1] == 1, f"FastAdaLNUnroll expects single-frame context z0_vis.shape[1]==1, got {z0_vis.shape}"
         D_v = z0_vis.shape[-1]
         P = self.num_patches
 
@@ -429,7 +431,7 @@ class FastAdaLNUnroll:
             prop_history = [z0_prop[:, 0].expand(B, P, z0_prop.shape[-1])] if z0_prop is not None else None
 
         # Step h = 0
-        vis_cur, prop_cur, k0_list, v0_list = self._step0(tok0, z_all[:, 0])
+        vis_cur, prop_cur, k0_list, v0_list = self._step0(tok0, z_all[:, 0].contiguous())
         if self.normalize_reps:
             vis_cur = F.layer_norm(vis_cur, (D_v,))
 
@@ -448,12 +450,12 @@ class FastAdaLNUnroll:
                 tok_cur = vis_cur_emb
 
             if h == 1 and self.use_kv_cache_h1:
-                vis_next, prop_next = self._step1_cached(tok_cur, z_all[:, 1], k0_list, v0_list)
+                vis_next, prop_next = self._step1_cached(tok_cur, z_all[:, 1].contiguous(), k0_list, v0_list)
                 k0_list = None
                 v0_list = None
             else:
                 x2f = torch.stack([tok_prev, tok_cur], dim=1)  # [B, 2, P, D]
-                z2f = z_all[:, h - 1 : h + 1]  # [B, 2, D]
+                z2f = z_all[:, h - 1 : h + 1].contiguous()  # [B, 2, D] T-invariant stride
                 vis_next, prop_next = self._step2_plus(x2f, z2f)
 
             if self.normalize_reps:

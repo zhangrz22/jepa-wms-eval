@@ -83,7 +83,7 @@ MW_PRESETS: Dict[str, Dict[str, Any]] = {
         "warm_start": False,
         "diagnostic": True,
     },
-    # Stage 4 MetaWorld Closed-Loop Fast FP16 Presets (#60)
+    # Stage 4 MetaWorld Closed-Loop Fast FP16 Presets
     "mw_fp16_fast_a_es_warm": {
         "dtype": "fp16",
         "use_sdpa": True,
@@ -175,16 +175,15 @@ def parse_spec(raw: str) -> Dict[str, Any]:
 
 def resolve_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
     presets = _all_presets()
-    if "preset" in spec:
-        preset_name = spec["preset"]
+    out = dict(spec)
+    while "preset" in out:
+        preset_name = out.pop("preset")
         if preset_name not in presets:
             raise ValueError(f"Unknown preset {preset_name!r}; available: {sorted(presets)}")
         base = dict(presets[preset_name])
-        for k, v in spec.items():
-            if k != "preset":
-                base[k] = v
-        return base
-    return dict(spec)
+        base.update(out)
+        out = base
+    return out
 
 
 def apply_cli_spec_defaults(
@@ -588,10 +587,12 @@ def warmup_gpu(
         else:
             steps_left = max(env.steps_left() + 1, 1)
 
-        # Exercise cold replan 0, warm-started replan 1, and tail-horizon (H=2) outside timing.
+        # Exercise cold replan 0, warm-started replan 1, and shorter MetaWorld tail horizons (H=5, 2) outside timing.
         warm_horizons = [steps_left, steps_left]
-        if warm_spec.get("fast_pred", False) and int(cfg.planner.horizon) > 2:
-            warm_horizons.append(2)
+        if warm_spec.get("fast_pred", False):
+            for tail_h in (5, 2):
+                if int(cfg.planner.horizon) > tail_h:
+                    warm_horizons.append(tail_h)
         for rep_i, w_steps in enumerate(warm_horizons):
             replan_seed = (int(ep["plan_seed"]) + rep_i * 10007) % U32_MOD
             agent.local_gpu_generator.manual_seed(replan_seed)
@@ -619,6 +620,7 @@ def run_mw_episode_arm(
     from evals.simu_env_planning.planning.utils import make_td
     from evals.utils import prepare_obs
 
+    spec = resolve_spec(spec)
     ep_seed = int(ep["ep_seed"])
     plan_seed = int(ep["plan_seed"])
     dtype_name = spec.get("dtype", "fp32")
@@ -826,6 +828,13 @@ def summarize_mw_records(
     base_total_psteps = sum(int(r["base"]["total_pred_steps"]) for r in records)
     cand_total_psteps = sum(int(r["cand"]["total_pred_steps"]) for r in records)
 
+    base_vrams = [float(r["base"]["peak_vram_gb"]) for r in records if r["base"].get("peak_vram_gb") is not None]
+    cand_vrams = [float(r["cand"]["peak_vram_gb"]) for r in records if r["cand"].get("peak_vram_gb") is not None]
+    base_any_succ = sum(int(bool(r["base"].get("any_step_success", False))) for r in records)
+    cand_any_succ = sum(int(bool(r["cand"].get("any_step_success", False))) for r in records)
+    base_dists = [float(r["base"]["state_dist"]) for r in records if r["base"].get("state_dist") is not None]
+    cand_dists = [float(r["cand"]["state_dist"]) for r in records if r["cand"].get("state_dist") is not None]
+
     both_succ = [int(r["ep_id"]) for r in records if r["base"]["success"] and r["cand"]["success"]]
     both_fail = [int(r["ep_id"]) for r in records if (not r["base"]["success"]) and (not r["cand"]["success"])]
     lost = [int(r["ep_id"]) for r in records if r["base"]["success"] and (not r["cand"]["success"])]
@@ -878,8 +887,18 @@ def summarize_mw_records(
         "base_avg_pred_steps_per_replan": float(base_total_psteps / max(base_total_replans, 1)),
         "cand_avg_pred_steps_per_replan": float(cand_total_psteps / max(cand_total_replans, 1)),
         "pred_step_ratio": float(base_total_psteps / max(cand_total_psteps, 1)),
+        "base_any_step_success": int(base_any_succ),
+        "base_any_step_success_rate_pct": float(base_any_succ / total_n * 100.0),
+        "cand_any_step_success": int(cand_any_succ),
+        "cand_any_step_success_rate_pct": float(cand_any_succ / total_n * 100.0),
         "base_mean_ep_reward": float(np.mean([float(r["base"]["ep_reward"]) for r in records])),
         "cand_mean_ep_reward": float(np.mean([float(r["cand"]["ep_reward"]) for r in records])),
+        "base_mean_state_dist": float(np.mean(base_dists)) if base_dists else None,
+        "cand_mean_state_dist": float(np.mean(cand_dists)) if cand_dists else None,
+        "base_peak_vram_max_gb": float(max(base_vrams)) if base_vrams else None,
+        "base_peak_vram_p50_gb": float(np.median(base_vrams)) if base_vrams else None,
+        "cand_peak_vram_max_gb": float(max(cand_vrams)) if cand_vrams else None,
+        "cand_peak_vram_p50_gb": float(np.median(cand_vrams)) if cand_vrams else None,
         "both_succ": len(both_succ),
         "both_fail": len(both_fail),
         "gained_count": len(gained),
@@ -1050,7 +1069,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--manifest", default="")
     p.add_argument("--out_dir", default="")
     p.add_argument("--shard", default="0/1")
-    p.add_argument("--dtype", choices=["fp32", "bf16"], default="bf16")
+    p.add_argument("--dtype", choices=["fp32", "bf16", "fp16"], default="bf16")
     p.add_argument("--use_sdpa", choices=["default", "true", "false"], default="default")
     p.add_argument("--base_spec", default="baseline_15")
     p.add_argument("--cand_spec", default="fixed_8")

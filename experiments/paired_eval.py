@@ -278,6 +278,7 @@ def install_planner(cfg, agent, model, spec: Dict[str, Any], default_sdpa: Any):
 
 def run_single_act_timed(cfg, agent, model, ep_bundle: Dict[str, Any], ep: Dict[str, Any], spec: Dict[str, Any], default_sdpa: Any):
     """Set goal outside timing, synchronize CUDA around GC_Agent.act, return action + timing + meta."""
+    spec = resolve_spec(spec)
     dtype_name = spec.get("dtype", "fp32")
     planner = install_planner(cfg, agent, model, spec, default_sdpa)
     planner.reset_episode_state()
@@ -401,6 +402,9 @@ def clustered_bootstrap_ci(records: List[Dict[str, Any]], n_boot: int = 10000, s
     cand_steps = np.array([r["cand"]["total_pred_steps"] for r in records], dtype=np.float64)
     base_steps = np.array([r["base"]["total_pred_steps"] for r in records], dtype=np.float64)
 
+    base_vrams = [float(r["base"]["peak_vram_gb"]) for r in records if r["base"].get("peak_vram_gb") is not None]
+    cand_vrams = [float(r["cand"]["peak_vram_gb"]) for r in records if r["cand"].get("peak_vram_gb") is not None]
+
     both_succ = [r["ep_id"] for r in records if r["base"]["success"] and r["cand"]["success"]]
     both_fail = [r["ep_id"] for r in records if (not r["base"]["success"]) and (not r["cand"]["success"])]
     lost = [r["ep_id"] for r in records if r["base"]["success"] and (not r["cand"]["success"])]
@@ -427,6 +431,10 @@ def clustered_bootstrap_ci(records: List[Dict[str, Any]], n_boot: int = 10000, s
         "cand_iters_mean": float(np.mean(cand_iters)),
         "cand_iters_p50": float(np.median(cand_iters)),
         "pred_step_ratio": float(np.mean(base_steps) / max(np.mean(cand_steps), 1.0)),
+        "base_peak_vram_max_gb": float(max(base_vrams)) if base_vrams else None,
+        "base_peak_vram_p50_gb": float(np.median(base_vrams)) if base_vrams else None,
+        "cand_peak_vram_max_gb": float(max(cand_vrams)) if cand_vrams else None,
+        "cand_peak_vram_p50_gb": float(np.median(cand_vrams)) if cand_vrams else None,
         "both_succ": len(both_succ),
         "both_fail": len(both_fail),
         "lost_count": len(lost),
@@ -663,7 +671,7 @@ def main():
     p.add_argument("--manifest", default="")
     p.add_argument("--out_dir", default="")
     p.add_argument("--shard", default="0/1")
-    p.add_argument("--dtype", choices=["fp32", "bf16"], default="bf16")
+    p.add_argument("--dtype", choices=["fp32", "bf16", "fp16"], default="bf16")
     p.add_argument("--use_sdpa", choices=["default", "true", "false"], default="default")
     p.add_argument("--base_spec", default="baseline_30")
     p.add_argument("--cand_spec", default="fixed_15")

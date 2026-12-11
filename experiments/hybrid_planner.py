@@ -244,6 +244,7 @@ class HybridCEMAdamPlanner(CEMPlanner):
             bool(cfg.get("warm_start", False))
             and self._has_warm_state
             and self._prev_mean is not None
+            and self.num_act_stepped is not None
             and self._prev_mean.shape[0] > self.num_act_stepped
         ):
             shift = int(self.num_act_stepped)
@@ -298,12 +299,16 @@ class HybridCEMAdamPlanner(CEMPlanner):
                     best_cost = min_cost
                     best_action = actions[:, min_idx].detach().float().clone()
 
-                elites_idx = torch.topk(-cost_1d, k=min(self.num_elites, cem_samples)).indices
+                elites_idx = torch.topk(-cost_1d, k=min(self.num_elites, n_cur)).indices
                 elites = actions[:, elites_idx]
                 elite_costs = cost_1d[elites_idx]
 
-                mean = elites.mean(dim=1)
-                std = elites.std(dim=1)
+                new_mean = elites.mean(dim=1)
+                new_std = elites.std(dim=1)
+                m_mean = float(getattr(self, "momentum_mean", 0.0) or 0.0)
+                m_std = float(getattr(self, "momentum_std", 0.0) or 0.0)
+                mean = (1.0 - m_mean) * new_mean + m_mean * mean if (itr > 0 and m_mean > 0.0) else new_mean
+                std = (1.0 - m_std) * new_std + m_std * std if (itr > 0 and m_std > 0.0) else new_std
 
                 losses.append(min_cost)
                 elite_means.append(float(elite_costs.mean().item()))
@@ -483,8 +488,12 @@ class HybridCEMAdamPlanner(CEMPlanner):
                             total_pred_steps += fb_n * plan_length
                             fb_el_idx = torch.topk(-fb_costs, k=min(self.num_elites, fb_n)).indices
                             fb_el = fb_acts[:, fb_el_idx]
-                            mean = fb_el.mean(dim=1)
-                            std = fb_el.std(dim=1)
+                            fb_new_mean = fb_el.mean(dim=1)
+                            fb_new_std = fb_el.std(dim=1)
+                            m_mean = float(getattr(self, "momentum_mean", 0.0) or 0.0)
+                            m_std = float(getattr(self, "momentum_std", 0.0) or 0.0)
+                            mean = (1.0 - m_mean) * fb_new_mean + m_mean * mean if m_mean > 0.0 else fb_new_mean
+                            std = (1.0 - m_std) * fb_new_std + m_std * std if m_std > 0.0 else fb_new_std
                             cem_iters_run += 1
                             fb_min = float(fb_costs.min().item())
                             losses.append(fb_min)
@@ -528,7 +537,7 @@ class HybridCEMAdamPlanner(CEMPlanner):
             did_restart = False
             restart_improved = False
             # Gate plateau restart on cold replans only (warm-started replans already start at low iter0_min_cost).
-            if (not did_fallback) and (not used_warm_start) and restart_ratio > 0.0 and iter0_min_cost is not None:
+            if (not did_fallback) and (not used_warm_start) and restart_ratio > 0.0 and iter0_min_cost is not None and iter0_min_cost > 0.0:
                 cost_ratio = best_cost / max(abs(iter0_min_cost), 1e-6)
                 if cost_ratio > restart_ratio:
                     did_restart = True
@@ -556,8 +565,12 @@ class HybridCEMAdamPlanner(CEMPlanner):
                             total_pred_steps += cem_samples * plan_length
                             r_el_idx = torch.topk(-r_c, k=min(self.num_elites, cem_samples)).indices
                             r_el = r_acts[:, r_el_idx]
-                            r_mean = r_el.mean(dim=1)
-                            r_std = r_el.std(dim=1)
+                            r_new_mean = r_el.mean(dim=1)
+                            r_new_std = r_el.std(dim=1)
+                            m_mean = float(getattr(self, "momentum_mean", 0.0) or 0.0)
+                            m_std = float(getattr(self, "momentum_std", 0.0) or 0.0)
+                            r_mean = (1.0 - m_mean) * r_new_mean + m_mean * r_mean if (r_itr > 0 and m_mean > 0.0) else r_new_mean
+                            r_std = (1.0 - m_std) * r_new_std + m_std * r_std if (r_itr > 0 and m_std > 0.0) else r_new_std
                             r_last_samples = r_acts
                             r_last_costs = r_c
                             cem_iters_run += 1
@@ -615,11 +628,12 @@ class HybridCEMAdamPlanner(CEMPlanner):
                                 r_opt.sub_((r_lr_vec * cos_mult) * m_hat / (v_hat.sqrt() + adam_eps))
                                 self._clip_max_norms_(r_opt)
 
-                    # Smoothness check on restart result (reusing compiled batch size adam_k)
+                    # Smoothness check on restart result (using configured smooth_check_k)
                     if smooth_sigma > 0.0 and r_best_act is not None and r_s0_act is not None:
+                        r_smooth_k = int(cfg.get("smooth_check_k", adam_k))
                         with torch.no_grad():
                             noise = torch.randn(
-                                plan_length, adam_k, self.action_dim, device=device, generator=self.local_generator
+                                plan_length, r_smooth_k, self.action_dim, device=device, generator=self.local_generator
                             ) * smooth_sigma
                             rn_acts = r_best_act.unsqueeze(1) + noise
                             self._clip_max_norms_(rn_acts)
@@ -627,8 +641,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
                                 r_zn = self._run_unroll(z_init_det, rn_acts, for_cem=False)
                             with torch.amp.autocast("cuda", enabled=False):
                                 rn_costs = self.objective(_to_fp32_enc(r_zn), rn_acts.float(), keepdims=False).float()
-                            total_candidates += adam_k
-                            total_pred_steps += adam_k * plan_length
+                            total_candidates += r_smooth_k
+                            total_pred_steps += r_smooth_k * plan_length
                             if float(rn_costs.mean().item()) > r_s0_cost:
                                 r_best_act = r_s0_act
                                 r_best_cost = r_s0_cost

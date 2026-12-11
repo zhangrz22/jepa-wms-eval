@@ -274,6 +274,7 @@ class AdaptiveCEMPlanner(CEMPlanner):
             warm_start
             and self._has_warm_state
             and self._prev_mean is not None
+            and self.num_act_stepped is not None
             and self._prev_mean.shape[0] > self.num_act_stepped
         ):
             shift = int(self.num_act_stepped)
@@ -557,6 +558,20 @@ PRESETS: Dict[str, Dict[str, Any]] = {
         "patience": 2,
         "sample_mode": "const",
         "fp32_objective": False,
+    },
+    "fp16_fast_a_es_std030": {
+        "dtype": "fp16",
+        "use_sdpa": True,
+        "fast_pred": True,
+        "compile_mode": "default",
+        "max_iters": 30,
+        "skip_mean_unroll": True,
+        "stop_mode": "std_only",
+        "std_tol": 0.30,
+        "min_iters": 8,
+        "patience": 2,
+        "sample_mode": "const",
+        "fp32_objective": True,
     },
     "ace_cem": {
         "max_iters": 30,

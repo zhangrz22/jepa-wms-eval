@@ -315,6 +315,7 @@ class FastDinoWMUnroll:
             z0_vis = z_ctxt
             z0_prop = None
 
+        assert z0_vis.shape[1] == 1, f"FastDinoWMUnroll expects single-frame context z0_vis.shape[1]==1, got {z0_vis.shape}"
         D_v = z0_vis.shape[-1]
         D_p = z0_prop.shape[-1] if z0_prop is not None else 0
         P = self.num_patches
