@@ -83,6 +83,55 @@ MW_PRESETS: Dict[str, Dict[str, Any]] = {
         "warm_start": False,
         "diagnostic": True,
     },
+    # Stage 4 MetaWorld Closed-Loop Fast FP16 Presets (#60)
+    "mw_fp16_fast_a_es_warm": {
+        "dtype": "fp16",
+        "use_sdpa": True,
+        "fast_pred": True,
+        "compile_mode": "default",
+        "max_iters": 15,
+        "skip_mean_unroll": True,
+        "stop_mode": "std_only",
+        "std_tol": 0.30,
+        "min_iters": 4,
+        "patience": 2,
+        "sample_mode": "const",
+        "fp32_objective": True,
+        "warm_start": True,
+        "warm_std_scale": 0.5,
+    },
+    "mw_fp16_hybrid_warm_K8_S8": {
+        "planner_type": "hybrid",
+        "dtype": "fp16",
+        "use_sdpa": True,
+        "fast_pred": True,
+        "fp8_cem": False,
+        "compile_mode": "default",
+        "fp32_objective": False,
+        "warm_start": True,
+        "warm_std_scale": 0.5,
+        "cem_iters_min": 4,
+        "cem_iters_max": 8,
+        "warm_cem_iters_min": 2,
+        "warm_cem_iters_max": 6,
+        "handoff_std": 0.55,
+        "handoff_rel_imp": 0.12,
+        "adam_k": 8,
+        "adam_steps": 8,
+        "adam_init_mode": "tri_lr",
+        "carry_early_best": False,
+        "dual_lr_low": 0.020,
+        "dual_lr_mid": 0.045,
+        "dual_lr_high": 0.075,
+        "adam_lr_min_ratio": 0.1,
+        "adam_grad_clip": 5.0,
+        "adam_early_stop": False,
+        "smooth_check_sigma": 0.04,
+        "smooth_check_k": 8,
+        "restart_plateau_ratio": 0.45,
+        "restart_cem_iters": 4,
+        "restart_adam_steps": 8,
+    },
 }
 
 
@@ -93,6 +142,12 @@ def _all_presets() -> Dict[str, Dict[str, Any]]:
         from experiments.adaptive_cem import PRESETS as BASE_PRESETS
 
         merged.update(BASE_PRESETS)
+    except Exception:
+        pass
+    try:
+        from experiments.hybrid_planner import HYBRID_PRESETS
+
+        merged.update(HYBRID_PRESETS)
     except Exception:
         pass
     merged.update(MW_PRESETS)
@@ -343,23 +398,72 @@ def build_runtime(task_name: str, model_name: str, device: Any):
     return cfg, dset, preprocessor, model, env, env_expert, agent, default_sdpa
 
 
+def _get_fast_unroll_for_model(model, spec: Dict[str, Any]):
+    pred_type = getattr(getattr(model, "model", None), "pred_type", "dino_wm")
+    if pred_type == "AdaLN":
+        from experiments.fast_adaln_predictor import get_or_create_fast_adaln_unroll
+
+        return get_or_create_fast_adaln_unroll(
+            model,
+            compile_mode=spec.get("compile_mode", "default"),
+            head_align=int(spec.get("head_align", 8)),
+            use_kv_cache_h1=bool(spec.get("use_kv_cache_h1", True)),
+            dtype_tag=str(spec.get("dtype", "bf16")),
+        )
+    from experiments.fast_predictor import get_or_create_fast_unroll
+
+    return get_or_create_fast_unroll(
+        model,
+        compile_mode=spec.get("compile_mode", "default"),
+        align_to=int(spec.get("align_to", 16)),
+        use_kv_cache_h1=bool(spec.get("use_kv_cache_h1", True)),
+        dtype_tag=str(spec.get("dtype", "bf16")),
+    )
+
+
 def install_planner(cfg, agent, model, spec: Dict[str, Any], default_sdpa: Any):
-    """Install AdaptiveCEMPlanner with explicit spec and SDPA state on both dino-wm and jepa-wm."""
+    """Install AdaptiveCEMPlanner or HybridCEMAdamPlanner with opt-in fast_pred on dino-wm and jepa-wm."""
     from experiments.adaptive_cem import AdaptiveCEMPlanner
+    from experiments.hybrid_planner import HybridCEMAdamPlanner
 
     spec = resolve_spec(spec)
     use_sdpa = spec.get("use_sdpa", default_sdpa)
     set_predictor_sdpa(model, use_sdpa)
-    planner = AdaptiveCEMPlanner(
-        unroll=model.unroll,
-        action_dim=model.action_dim,
-        action_masks=None,
-        local_generator=agent.local_gpu_generator,
-        decode_unroll=model.decode_unroll,
-        exp_cfg=spec,
-        wm_model=model,
-        **cfg.planner,
-    )
+
+    fast_unroll = None
+    if spec.get("fast_pred", False):
+        fast_unroll = _get_fast_unroll_for_model(model, spec)
+
+    if spec.get("planner_type") == "hybrid":
+        planner = HybridCEMAdamPlanner(
+            unroll=model.unroll,
+            action_dim=model.action_dim,
+            action_masks=None,
+            local_generator=agent.local_gpu_generator,
+            decode_unroll=model.decode_unroll,
+            exp_cfg=spec,
+            wm_model=model,
+            fast_unroll=fast_unroll,
+            cem_unroll=fast_unroll,
+            restart_cem_unroll=fast_unroll,
+            **cfg.planner,
+        )
+    else:
+        planner = AdaptiveCEMPlanner(
+            unroll=model.unroll,
+            action_dim=model.action_dim,
+            action_masks=None,
+            local_generator=agent.local_gpu_generator,
+            decode_unroll=model.decode_unroll,
+            exp_cfg=spec,
+            wm_model=model,
+            **cfg.planner,
+        )
+        if fast_unroll is not None:
+            def _fast_unroll_wrapper(z, act_suffix=None, debug=False, _p=planner, _fu=fast_unroll, _diag=bool(spec.get("diagnostic", False))):
+                use_final = (not _diag) and (not getattr(_p.objective, "sum_all_diffs", False))
+                return _fu.unroll(z, act_suffix=act_suffix, return_final_only=use_final, debug=debug)
+            planner.unroll = _fast_unroll_wrapper
     agent.planner = planner
     return planner
 
@@ -452,9 +556,19 @@ def warmup_gpu(
 
     for spec in specs:
         warm_spec = resolve_spec(spec)
-        orig_max_iters = int(warm_spec.get("max_iters", cfg.planner.iterations))
-        warm_spec["max_iters"] = min(3, orig_max_iters)
-        warm_spec["diagnostic"] = False
+        if warm_spec.get("planner_type") == "hybrid":
+            warm_spec["cem_iters"] = 2
+            warm_spec["cem_iters_min"] = 2
+            warm_spec["cem_iters_max"] = 2
+            warm_spec["warm_cem_iters_min"] = 2
+            warm_spec["warm_cem_iters_max"] = 2
+            warm_spec["adam_steps"] = min(2, int(warm_spec.get("adam_steps", 2)))
+            warm_spec["adam_early_stop"] = False
+            warm_spec["restart_plateau_ratio"] = 0.0
+        else:
+            orig_max_iters = int(warm_spec.get("max_iters", cfg.planner.iterations))
+            warm_spec["max_iters"] = min(3, orig_max_iters)
+            warm_spec["diagnostic"] = False
         dtype_name = warm_spec.get("dtype", "fp32")
 
         env.set_task(ep_bundle["task_data"])
@@ -465,7 +579,8 @@ def warmup_gpu(
         planner = install_planner(cfg, agent, model, warm_spec, default_sdpa)
         planner.reset_episode_state()
 
-        with torch.no_grad(), autocast_ctx(dtype_name):
+        # Always encode goal in FP32 so paired arms share bit-identical target_enc
+        with torch.no_grad():
             agent.set_goal(goal_prepared)
 
         if not cfg.planner.repeat_actskip:
@@ -473,13 +588,16 @@ def warmup_gpu(
         else:
             steps_left = max(env.steps_left() + 1, 1)
 
-        # Exercise both cold replan 0 and warm-started replan 1 with each arm's own batch sizes.
-        for rep_i in range(2):
+        # Exercise cold replan 0, warm-started replan 1, and tail-horizon (H=2) outside timing.
+        warm_horizons = [steps_left, steps_left]
+        if warm_spec.get("fast_pred", False) and int(cfg.planner.horizon) > 2:
+            warm_horizons.append(2)
+        for rep_i, w_steps in enumerate(warm_horizons):
             replan_seed = (int(ep["plan_seed"]) + rep_i * 10007) % U32_MOD
             agent.local_gpu_generator.manual_seed(replan_seed)
             torch.cuda.synchronize()
             with torch.no_grad(), autocast_ctx(dtype_name):
-                _ = agent.act(obs_prepared, steps_left=steps_left)
+                _ = agent.act(obs_prepared, steps_left=w_steps)
             torch.cuda.synchronize()
 
 
@@ -516,8 +634,10 @@ def run_mw_episode_arm(
     planner.reset_episode_state()
 
     goal_prepared = prepare_obs(cfg.task_specification.obs, ep_bundle["goal_obs"])
-    with torch.no_grad(), autocast_ctx(dtype_name):
+    # Always encode goal in FP32 so paired bf16 base vs fp16 cand share bit-identical target_enc
+    with torch.no_grad():
         agent.set_goal(goal_prepared)
+    torch.cuda.reset_peak_memory_stats()
 
     state_g = ep_bundle["state_g"]
     done = False
@@ -625,6 +745,7 @@ def run_mw_episode_arm(
         "total_iters": int(total_iters),
         "total_candidates": int(total_candidates),
         "total_pred_steps": int(total_pred_steps),
+        "peak_vram_gb": float(torch.cuda.max_memory_allocated() / 1e9),
         "replans": replan_records,
     }
     return arm_result, init_state

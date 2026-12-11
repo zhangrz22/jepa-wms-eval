@@ -1,62 +1,90 @@
-# 冻结世界模型规划加速：里程碑记录与下一阶段计划
+# 冻结世界模型规划加速：验证结果与技术记录
 
-本文档记录在**冻结世界模型权重**条件下，Push-T × DINO-WM 规划加速的正式验证结果、关键机制发现与跨模型扩展计划。所有实验保持主分支与上游默认 YAML 未改动，新策略以显式变体放在 `experiments/` 下。
+本文档记录在**冻结世界模型权重**条件下，Push-T 与 MetaWorld 规划加速的正式验证结果、关键机制与复现命令。所有改动保持主分支与上游默认 YAML 不变，新策略全部以显式 opt-in 方式放在 `experiments/` 下。
 
 ## 1. 验收标准与双口径基线
 
-主评测采用 Push-T 96 局固定清单（`pusht_val96_seed1_r8.json`，21 条来源轨迹，奇偶局交替顺序，CUDA 同步计时 `GC_Agent.act`）：
+Push-T 主评测使用 96 局固定清单（`pusht_val96_seed1_r8.json`，21 条来源轨迹，奇偶局交替顺序，CUDA 同步计时 `GC_Agent.act`）：
 
-1. 同局配对加速比中位数 `median_speedup >= 1.5x`（阶段目标 `>= 5.0x`）。
-2. 成功率差（新方法减完整 30 轮基线）按轨迹聚类的 95% Bootstrap 置信区间下界 `ci95_lo_pp > -3.0 pp`。
+1. 同局配对加速比中位数 `median_speedup >= 1.5x`（加速目标 `>= 5.0x`）。
+2. 成功率差（候选减完整 30 轮基线）的 21 轨迹聚类 95% Bootstrap 置信区间下界 `ci95_lo_pp > -3.0 pp`。
 
-单卡 RTX 5090 存在两套对照口径：
+单卡 RTX 5090 存在两套对照口径（以下实测含官方 FP32 同卡 8 局锚点与全量 `BF16+SDPA` 强基线）：
 
 | 基线口径 | 配置 | Push-T 单次规划参考延迟 | 峰值显存 | 说明 |
 |---|---|---:|---:|---|
-| 官方原始基线 | `FP32, use_sdpa=false, 30 轮 CEM` | ~78.7 s（独占卡） | 14.4 GB | Meta 发布默认配置 |
-| 强工程基线 | `BF16, use_sdpa=true, 30 轮 CEM` | ~14.0 s（独占卡） | 3.4 GB | 仅开半精度与 SDPA，相对官方原始基线 **5.67x** |
+| 官方原始基线（DINO-WM） | `FP32, use_sdpa=false, 30 轮 CEM` | ~78.7 s（独占）/ ~182.7 s（共享负载） | 14.4 GB | 上游默认配置 |
+| 强工程基线（DINO-WM） | `BF16, use_sdpa=true, 30 轮 CEM` | ~14.0 s（独占）/ ~28.9 s（共享负载） | 3.4 GB | 半精度 + SDPA |
+| 官方原始基线（JEPA-WM） | `FP32, use_sdpa=false, 30 轮 CEM` | ~170.3 s（共享负载，`chunk=150`） | 8.8 GB | 上游默认配置 |
+| 强工程基线（JEPA-WM） | `BF16, use_sdpa=true, 30 轮 CEM` | ~105.6 s（共享负载，`chunk=150`） | 8.5 GB | 半精度 + SDPA |
 
-## 2. 正式验证结果（Push-T × DINO-WM，强工程基线口径）
+## 2. 跨架构 × 跨场景 × 双口径总览
 
-### 2.1 正式验证集 `val96`（96 局 / 21 轨迹）
+| 评测场景 × 模型 | 变体 | 成功率（候选 vs 基线） | 差值 / 95% 聚类 CI | 相对 `BF16+SDPA` 加速 | 相对官方 `FP32` 加速 | 峰值显存 | 结论 |
+|---|---|---:|---|---:|---:|---:|---|
+| **Push-T × DINO-WM (`val96`, 96 局)** | **`fp16_v31_K8_S10_restart`** | **64/96 (66.7%)** vs 61/96 (63.5%) | **`+3.13 pp` `[-2.56, +8.82]`** (`4 失 / 7 得`) | **`4.81x` 中位（`4.89x` 均值）** | **`26.70x` 中位（`29.95x` 均值）** | `5.14 GB` | **全部通过** |
+| Push-T × JEPA-WM (`val96`, 96 局) | `fp16_fast_a_es_std030` | **62/96 (64.6%)** vs 61/96 (63.5%) | `+1.04 pp` `[-4.44, +6.38]`* (`5 失 / 6 得`) | **`16.35x` 中位（`16.69x` 均值）** | **`28.68x` 中位**（8 局同卡锚点） | **`3.08 GB`**（基线 `8.55`） | 成功率高于基线，CI 因 FP16/BF16 精度分支变宽 |
+| Push-T × JEPA-WM (`val96`, 96 局) | `fp16_v31_K8_S10_restart` | **62/96 (64.6%)** vs 61/96 (63.5%) | `+1.04 pp` `[-6.41, +8.41]`* (`8 失 / 9 得`) | **`22.24x` 中位（`21.93x` 均值）** | **`36.99x` 稳态**（最高 `53.7x`） | **`3.09 GB`**（基线 `8.51`） | 零调参迁移，延迟 `106.4s -> 4.82s` |
+| **MetaWorld `mw-reach-wall` × JEPA-WM (12 局闭环)** | **`mw_fp16_hybrid_warm_K8_S8`** | **4/12 (33.3%)** vs 1/12 (8.3%) | **`+25.0 pp` `[0.0, +50.0]`** (`0 失 / 3 得`) | **`18.71x` 稳态（`18.48x` 热重规划，最高 `27.7x`）** | — | **`4.05 GB`**（基线 `5.78`） | **全部通过**（奖励 `522.8 vs 476.4`） |
+| MetaWorld `mw-reach-wall` × JEPA-WM (12 局闭环) | `mw_fp16_fast_a_es_warm` | **2/12 (16.7%)** vs 1/12 (8.3%) | `+8.33 pp` `[-16.7, +33.3]` (`1 失 / 2 得`) | **`7.90x` 中位（`8.83x` 稳态）** | — | `4.06 GB`（基线 `6.88`） | 奖励 `505.5 vs 476.4` |
+| MetaWorld `mw-reach` × DINO-WM (12 局闭环) | `mw_fp16_hybrid_warm_K8_S8` | 4/12 (33.3%) vs 5/12 (41.7%) | `-8.33 pp` `[-33.3, +16.7]` (`2 失 / 1 得`) | **`3.71x` 整局（`4.41x` 热重规划）** | — | `5.09 GB` | 奖励 `781.5 vs 777.8` |
+| MetaWorld `mw-reach` × DINO-WM (12 局闭环) | `mw_fp16_fast_a_es_warm` | **5/12 (41.7%)** vs 5/12 (41.7%) | `0.00 pp` `[-25.0, +25.0]` (`1 失 / 1 得`) | `1.81x` 整局（`1.96x` 热重规划） | — | `5.08 GB` | 奖励 `788.3 vs 777.8` |
+
+> *注（`JEPA-WM` `ep_id=72` 精度归因）：在 `ep_id=0 (B=8)` 探针中，`fast_fp16` 相对 `orig_fp32` 的前向平均误差为 `0.000345`，比 7-bit `orig_bf16`（`0.002441`）精确 **7.1 倍**。在 `ep_id=72` 上，`orig_fp32` 真值为 `succ=0 (124.7 px, cost=0.3176)`，`fast_fp16` 复现至 `1.3 px / 0.1°`（`succ=0, 126.0 px`），而 `orig_bf16` 仅因舍入噪声偶然落入成功盆地（`succ=1, 2.6 px`）。因此 `JEPA-WM val96` 上两个 FP16 变体虽然均比 `BF16` 基线高 `+1.04 pp` 且共享 5/6 得局与 3/5 失局，但相对 `BF16` 基线存在对称的 FP16-vs-BF16 盆地互换，导致聚类 CI 偏宽。*
+
+## 3. Push-T × DINO-WM `val96` 完整消融对照
 
 | 变体 | 成功率 | 成功率差 | 95% 聚类 CI | 失/得局 | 配对中位加速 | 预测步数比 | 验收 |
 |---|---:|---:|---:|---:|---:|---:|---|
 | `baseline_30`（强工程基线） | 61/96 (63.54%) | 0.00 pp | `[0.00, 0.00]` | 0 / 0 | 1.00x | 1.00x | 基线 |
-| `fixed_15`（固定 15 轮对照） | 61/96 (63.54%) | 0.00 pp | `[-2.88, +2.94]` | 1 / 1 | 2.00x | 2.00x | 通过（但官方 FP32 历史对照为 `-4.17 pp` 未过） |
+| `fixed_15`（固定 15 轮对照） | 61/96 (63.54%) | 0.00 pp | `[-2.88, +2.94]` | 1 / 1 | 2.00x | 2.00x | 通过（但官方 FP32 历史对照 `-4.17 pp` 未过） |
 | `ace_cem`（早期缩减 + 精英复用） | 61/96 (63.54%) | 0.00 pp | `[-5.98, +7.14]` | 6 / 6 | 2.76x | 2.68x | 未过 CI 下界 |
 | `a_es_std030`（里程碑 1：纯自适应早停） | 62/96 (64.58%) | +1.04 pp | `[0.00, +3.13]` | 1 / 2 | 2.16x | 2.04x | 全部通过 |
-| `fp8_a_es_std030`（静态 FP8 + 自适应早停） | 61/96 (63.54%) | 0.00 pp | `[-8.82, +8.75]` | 8 / 8 | 4.96x | 2.07x | 未过 CI 下界（早期盆地跳变） |
-| **`fp16_v31_K8_S10_restart`（里程碑 2：FastViT + 10-bit FP16 混合优化）** | **64/96 (66.67%)** | **+3.13 pp** | **`[-2.56, +8.82]`** | **4 / 7** | **4.81x（均值 4.89x）** | **2.85x** | **全部通过** |
+| `fast_bl_std055_n96_std030`（二段缩容 `N=96`） | 58/96 (60.42%) | -3.13 pp | `[-8.79, +2.08]` | 6 / 3 | 4.88x | 2.74x | 未过 |
+| `bf16_v2_std055_K8_S10`（BF16 混合优化） | 59/96 (61.46%) | -2.08 pp | `[-8.16, +3.23]` | 4 / 2 | 5.25x | 3.21x | 未过（BF16 梯度噪与孤立尖峰） |
+| `fp8_a_es_std030`（静态 FP8 + 自适应早停） | 61/96 (63.54%) | 0.00 pp | `[-8.82, +8.75]` | 8 / 8 | 4.96x | 2.07x | 未过（早期盆地跳变） |
+| `fp8_hybrid_C5_triLR`（FP8 + 固定 5 轮混合） | 53/96 (55.21%) | -8.33 pp | `[-15.63, -2.08]` | 11 / 3 | 9.09x | 5.10x | 未过 |
+| `fp16_v32_post6_n160_fp8rst`（第 6 轮缩容 + FP8 重启） | 60/96 (62.50%) | -1.04 pp | `[-6.25, +4.65]` | 7 / 6 | 5.58x | 3.64x | 未过（缩容丢晚收敛局且 FP8 重启 0/3） |
+| **`fp16_v31_K8_S10_restart`（已锁定冠军）** | **64/96 (66.67%)** | **+3.13 pp** | **`[-2.56, +8.82]`** | **4 / 7** | **4.81x（均值 4.89x）** | **2.85x** | **全部通过** |
 
-- **官方 FP32 同卡实测锚点**（`val96` 前 8 局，`FP32, use_sdpa=false` 对比 `fp16_v31_K8_S10_restart`）：同卡配对加速比中位数 **26.70x**，均值 **29.95x**，p75 为 **36.98x**。
-- **显存与开销**：`fp16_v31_K8_S10_restart` 峰值显存 **5.14 GB**，首次编译约 16.8 s，不依赖特定 FP8 硬件。
-- **相对里程碑 1 的提升**：配对加速从 `2.16x` 提升至 `4.81x`（2.23 倍），同时 `val96` 成功率从 `62/96` 提升至 `64/96`（`+2.08 pp`）。
+## 4. 四项核心技术发现与证伪记录
 
-### 2.2 里程碑 2 核心技术与关键机制发现
+### 4.1 数学等价的结构加速（零精度损失）
 
-1. **数学等价的结构加速（`experiments/fast_predictor.py`）**：
-   - 将未对齐维度 `dim=414` 零填充到 `416`（保持 `LayerNorm` 仅作用于前 414 维），恢复 16 字节 Tensor Core 对齐。
-   - 用无掩码分块 SDPA（`f0->f0` 与 `f1->[f0,f1]`）替代布尔 `attn_mask`，启用 FlashAttention 并省去 25% 掩码区计算。
-   - 复用 `h=0` 到 `h=1` 的逐层 `(K0, V0)` 缓存（支持反向传播），并在最后一层跳过无用的 `f0` 输出与 FFN 计算。
-   - 配合 `torch.compile(mode="default")` 与末帧输出模式，单轮 `B=300` 前向提速 **1.71x**，`B=8` 前向加反向提速 **1.66x**，FP32 误差 `< 3e-5`，梯度余弦相似度 `1.000000`。
-2. **10-bit FP16 显著优于 7-bit BF16 的 6 步反向传播（BPTT）**：
-   - 在 `dev21 ep=0` 上对照 FP32 真值，BF16 前向平均误差为 `0.00381`，6 步 BPTT 梯度相对 L2 误差高达 `36.4%`（余弦 `0.9598`）。
-   - 切换为 `torch.float16`（autocast 内 `LayerNorm` 与 L2 目标保持 FP32）后，前向平均误差降至 `0.000213`（降低 18 倍），6 步 BPTT 梯度相对 L2 误差降至 `2.5%`（余弦 `0.99969`，降低 14.5 倍），零 NaN/Inf，耗时与 BF16 持平（`28.19 ms` 对比 `28.52 ms`）。
-3. **盆地锁定混合优化 + 平滑度过滤 + 无量纲重启（`experiments/hybrid_planner.py`）**：
-   - 阶段 1 运行精确 CEM（`C_min=5, C_max=14`），在 `std_mean <= 0.55` 且 `rel_min_improve <= 0.12` 时交接给阶段 2。
-   - 阶段 2 运行多起点批量 Adam（`K=8, S=10`，三档学习率 `[0.020, 0.045, 0.075]` 余弦衰减），随后执行 `B=8` 邻域平滑度检查（`sigma=0.04`）过滤孤立模型幻觉尖峰。
-   - 若 `best_cost / iter0_min_cost > 0.45`（无量纲平台判定，在 `val96` 上触发 29/96 局），执行一次新随机种子逃逸重启（`C=5` CEM + `K=8, S=10` Adam）并保留更低平滑代价解。该机制在 `dev21` 上将成功率推至 `18/21 (85.7%, +19.05 pp)`，在 `val96` 上带来 `4 失 / 7 得`。
+1. **`FastDinoWMUnroll`（`experiments/fast_predictor.py`，1.71x）**：
+   - 将未对齐维度零填充至 16 字节对齐（Push-T `414 -> 416`，MetaWorld `424 -> 432`，保持 `LayerNorm` 仅作用于原有效维）。
+   - 用无掩码分块 SDPA（`f0->f0` 与 `f1->[f0,f1]`）替代布尔 `attn_mask`，启用 FlashAttention 并省去 25% 无效注意力计算。
+   - 复用 `h=0 -> h=1` 逐层可微 `(K0, V0)` 缓存，在最后一层跳过无用 `f0` 输出与 FFN，配合 `torch.compile(mode="default")` 与末帧输出模式。FP32 误差 `2.38e-7`，6 步梯度余弦 `1.000000`。
+2. **`FastAdaLNUnroll`（`experiments/fast_adaln_predictor.py`，8.21x）**：
+   - 针对 `VisionTransformerAdaLN`（`dim=400`, `16 heads`, `head_dim=25`, 3D RoPE），将奇数 `head_dim=25` 零填充至 `32` 并显式传入 `scale=25**-0.5=0.2` 启用 FlashAttention。
+   - 预计算 FP32 3D RoPE 查表（严格匹配上游 `.repeat(1, 2)` 布局），以广播形状 `[B, T_w, 1, 400]` 计算 `adaLN_modulation`（消除 256 倍 `repeat_interleave` 显存开销），复用 `B=1` 初始 `predictor_embed`、`h>=2` 的 `tok_prev`、`h=0->1` 后置 RoPE KV 缓存与末层 `f0` 跳过。
+   - 单轮 `B=300` 从 `2150.5 ms` 降至 `261.96 ms`（**8.21x**），显存从 `8.00 GB` 降至 `3.09 GB`，FP32 误差 `4.77e-7`，6 步梯度余弦 `1.000000`。
 
-### 2.3 已否决或暂缓思路
+### 4.2 10-bit FP16 显著优于 7-bit BF16 的自回归反向传播（BPTT）
 
-- **中间 horizon 筛查（`h=3/4`）**：第 5 轮起秩相关崩塌，实测掉分并增加翻转，已放弃。
-- **阶段 1 静态张量级 FP8（`experiments/fp8_linear.py`）**：单轮 `B=300` 延迟可再降 1.40x（`245 ms`），但早期迭代 1/10 精英替换会放大盆地跳变方差（`fp8_a_es_std030` 在 `val96` 上虽均值持平 `61/96`，但翻转从 3 局增至 16 局，CI 下界 `-8.82 pp` 未过）。后续仅考虑在非关键分支（如逃逸重启）中评估。
+- 在 RTX 5090（`sm_120`）上，`torch.float16` 与 `torch.bfloat16` 的 Tensor Core 延迟完全持平，且 `autocast` 自动保持 `LayerNorm` 与 L2 目标在 FP32，全程零 NaN/Inf。
+- 对照 FP32 真值：
+  - **DINO-WM**：前向误差降低 **18 倍**（`0.00381 -> 0.000213`），6 步 BPTT 梯度相对 L2 误差降低 **14.5 倍**（`36.4% -> 2.5%`，余弦 `0.9598 -> 0.99969`）。
+  - **JEPA-WM**：前向误差降低 **7.1 倍**（`0.002441 -> 0.000345`），6 步 BPTT 梯度相对 L2 误差降低 **5.1 倍**（`9.8% -> 1.9%`，余弦 `0.99983`）。
 
-## 3. 复现命令
+### 4.3 盆地锁定混合优化 + 平滑度过滤 + 无量纲重启 + 闭环热启动保护
+
+- **阶段 1（精确 CEM）**：`N=300` 在 `C ∈ [5, 14]` 内运行，满足 `std_mean <= 0.55` 且 `rel_min_improve <= 0.12` 时交接。
+- **阶段 2（多起点批量 Adam + 平滑度过滤）**：`K=8, S=10` 三档学习率 `[0.020, 0.045, 0.075]` 余弦衰减；随后以 `B=8, sigma=0.04`（~12 ms）检查邻域平均代价，过滤孤立模型幻觉尖峰。
+- **无量纲平台逃逸重启**：若 `best_cost / iter0_min_cost > 0.45`，换种子执行一次 `C=5` CEM + `K=8, S=10` Adam 逃逸并保留更低平滑代价解（在 `DINO-WM val96` 上触发 29/96 局、改善 11 局，净增 `+3.13 pp`）。
+- **闭环重规划保护（MetaWorld）**：在 `HybridCEMAdamPlanner` 中按已执行步数 `shift = num_act_stepped` 平移复用上一轮动作均值（`warm_std_scale=0.5`），支持 `warm_cem_iters_min/max` 缩短热重规划预算，并**严格限定仅冷启动重规划（`not used_warm_start`）允许触发平台重启**（防止低初始代价的热重规划误触发重启）。在 `mw-reach-wall (JEPA-WM)` 12 局闭环评测中，成功率从 `1/12` 升至 `4/12`（`0 失 / 3 得`），稳态加速 **18.71x**。
+
+### 4.4 已证伪路线（避免重复投入）
+
+- **静态张量级 FP8（`experiments/fp8_linear.py`）**：在 `sm_120` 上单轮可提速 `1.40x`（`245 ms`），但在阶段 1 会引发早期精英替换与盆地跳变（`fp8_a_es_std030` 翻转数从 3 局增至 16 局，`CI_lo = -8.82 pp`），在重启分支中则使重启胜率归零（`0/3` vs FP16 `3/3`）。
+- **中后期样本缩容（`N=96` 或 `itr>=6 N=160`）**：在 `DINO-WM val96` 上丢掉 4 个晚收敛局（`64/96 -> 60/96`）。
+- **中间 horizon 筛查（`h=3/4`）**：第 5 轮后秩相关崩塌，掉分且增加翻转。
+- **`max-autotune` / 手动静态 `CUDAGraph`**：`default` 编译已达硬件峰值 `99.5%`（`330.3 ms` vs `328.8 ms`），手动 `CUDAGraph` 还会额外锁定 `6 GB` 私有显存池。
+
+## 5. 复现命令
 
 ```bash
-# 1. 里程碑 2（fp16_v31_K8_S10_restart）val96 单分片示例（4 卡按 0/4 .. 3/4 并行）
+# 1. Push-T × DINO-WM 冠军（val96，4 卡按 0/4 .. 3/4 并行）
 CUDA_VISIBLE_DEVICES=0 "$JEPAWM_PYTHON" -u experiments/paired_eval.py \
   --mode paired --model dino-wm \
   --manifest "$JEPAWM_LOGS/manifests/pusht_val96_seed1_r8.json" \
@@ -65,15 +93,26 @@ CUDA_VISIBLE_DEVICES=0 "$JEPAWM_PYTHON" -u experiments/paired_eval.py \
   --base_spec '{"preset":"baseline_30","dtype":"bf16","use_sdpa":true}' \
   --cand_spec fp16_v31_K8_S10_restart
 
-# 2. 汇总 96 局与 21 轨迹聚类 95% CI
+# 2. Push-T × JEPA-WM（val96，16.35x 纯早停 或 22.24x 零调参混合）
+CUDA_VISIBLE_DEVICES=0 "$JEPAWM_PYTHON" -u experiments/paired_eval.py \
+  --mode paired --model jepa-wm \
+  --manifest "$JEPAWM_LOGS/manifests/pusht_val96_seed1_r8.json" \
+  --out_dir "$JEPAWM_LOGS/stage5_val96_pusht_jepawm_bf16_fp16_fast_a_es_std030" \
+  --shard 0/4 \
+  --base_spec '{"preset":"baseline_30","dtype":"bf16","use_sdpa":true,"eval_chunk_size":150}' \
+  --cand_spec '{"preset":"a_es_std030","dtype":"fp16","use_sdpa":true,"fast_pred":true,"compile_mode":"default","fp32_objective":true}'
+
+# 3. 汇总 Push-T 96 局与 21 轨迹聚类 95% CI
 "$JEPAWM_PYTHON" experiments/paired_eval.py \
-  --mode report \
-  --out_dir "$JEPAWM_LOGS/stage5_val96_pusht_dinowm_bf16_fp16_v31_K8_S10_restart" \
-  --expected_n 96
+  --mode report --expected_n 96 \
+  --out_dir "$JEPAWM_LOGS/stage5_val96_pusht_dinowm_bf16_fp16_v31_K8_S10_restart"
+
+# 4. MetaWorld 闭环（mw-reach-wall × JEPA-WM，18.71x 稳态，4 卡并行）
+MUJOCO_GL=egl HF_HUB_OFFLINE=1 CUDA_VISIBLE_DEVICES=0 "$JEPAWM_PYTHON" -u experiments/paired_eval_mw.py \
+  --mode paired --task reach-wall --model jepa-wm \
+  --manifest "$JEPAWM_LOGS/manifests/mw_reach_wall_ep48.json" --max_episodes 12 \
+  --out_dir "$JEPAWM_LOGS/stage4_dev12_mw_reach_wall_jepawm_fp16_hybrid_warm_K8_S8" \
+  --shard 0/4 --dtype bf16 --use_sdpa true \
+  --base_spec '{"preset":"baseline_15","dtype":"bf16","use_sdpa":true,"eval_chunk_size":100}' \
+  --cand_spec mw_fp16_hybrid_warm_K8_S8
 ```
-
-## 4. 下一阶段计划
-
-1. **跨架构验证（Push-T × JEPA-WM）**：实现 `experiments/fast_adaln_predictor.py`（预计算 3D RoPE、广播 `adaLN_modulation`、`head_dim 25->32` 填充无掩码 SDPA、`h=0->1` KV 缓存与末层 `f0` 跳过），零调参套用 `fp16_v31_K8_S10_restart`，验证相对 `105s` BF16+SDPA 基线的 **10x–15x** 加速。
-2. **DINO-WM 零漂移提速至 `>= 5.5x`**：评估编译器自动调优与阶段耗时拆解，在不损失 `val96` 精度的前提下进一步压缩延迟。
-3. **闭环任务验证（MetaWorld）**：在 `paired_eval_mw.py` 上结合闭环热启动验证多步重规划加速效果。

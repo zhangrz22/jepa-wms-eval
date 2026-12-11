@@ -19,6 +19,7 @@ from experiments.paired_eval import (
     prepare_pusht_episode,
     replay_pusht_action,
     run_single_act_timed,
+    warmup_gpu,
 )
 
 
@@ -108,11 +109,10 @@ def cmd_run(args):
     out_dir.mkdir(parents=True, exist_ok=True)
     out_file = out_dir / f"ablate_shard_{shard_idx}of{num_shards}.jsonl"
 
-    # Warmup GPU on first episode with a short 2-iter run
+    # Warmup GPU on first episode across all variant specs (compiles fast_pred graphs outside timing)
     if eps:
         warm_bundle = prepare_pusht_episode(cfg, dset, preprocessor, env, eps[0])
-        warm_spec = {"dtype": args.dtype, "use_sdpa": use_sdpa, "max_iters": 2, "skip_mean_unroll": True}
-        run_single_act_timed(cfg, agent, model, warm_bundle, eps[0], warm_spec, default_sdpa)
+        warmup_gpu(cfg, agent, model, warm_bundle, eps[0], [variants[vn] for vn in names], default_sdpa)
 
         # Quick sanity check on shard 0: skip_mean_unroll must be 0.0 diff vs baseline_30
         if shard_idx == 0 and args.check_exact:
@@ -148,6 +148,7 @@ def cmd_run(args):
                     "final_elite_mean": meta["final_elite_mean"],
                     "final_min_cost": meta["final_min_cost"],
                     "final_std_mean": meta["final_std_mean"],
+                    "peak_vram_gb": meta.get("peak_vram_gb", 0.0),
                     **rep,
                 }
             rec = {
@@ -165,7 +166,10 @@ def cmd_run(args):
             bt = results["baseline_30"]["act_time_s"]
             bs = int(results["baseline_30"]["success"])
             parts = [f"base={bt:.2f}s({bs})"]
-            for vn in ["fixed_15", "es_std030_p2", "es_dyn_n80", "ace_n80_k3", "ace_n60_k4", "ace_n80_k3_scr"]:
+            disp_names = [vn for vn in ["fixed_15", "es_std030_p2", "es_dyn_n80", "ace_n80_k3", "ace_n60_k4", "ace_n80_k3_scr"] if vn in results]
+            if not disp_names:
+                disp_names = [vn for vn in names if vn != "baseline_30"]
+            for vn in disp_names:
                 if vn in results:
                     r = results[vn]
                     parts.append(f"{vn}={bt/r['act_time_s']:.2f}x({int(r['success'])},it={r['iters_run']})")

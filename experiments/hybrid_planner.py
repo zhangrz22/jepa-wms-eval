@@ -42,6 +42,7 @@ class HybridCEMAdamPlanner(CEMPlanner):
         wm_model: Any = None,
         fast_unroll: Any = None,
         cem_unroll: Any = None,
+        restart_cem_unroll: Any = None,
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
@@ -49,6 +50,7 @@ class HybridCEMAdamPlanner(CEMPlanner):
         self.wm_model = wm_model
         self.fast_unroll = fast_unroll
         self.cem_unroll = cem_unroll if cem_unroll is not None else fast_unroll
+        self.restart_cem_unroll = restart_cem_unroll if restart_cem_unroll is not None else self.cem_unroll
         self.last_plan_meta: Dict[str, Any] = {}
         self._frozen_checked = False
         self.reset_episode_state()
@@ -75,14 +77,17 @@ class HybridCEMAdamPlanner(CEMPlanner):
             return torch.amp.autocast("cuda", dtype=torch.float16)
         return nullcontext()
 
-    def _run_unroll(self, z_init, actions: torch.Tensor, for_cem: bool = False):
-        runner = self.cem_unroll if for_cem else self.fast_unroll
+    def _run_unroll(self, z_init, actions: torch.Tensor, for_cem: bool = False, for_restart_cem: bool = False):
+        if for_restart_cem:
+            runner = self.restart_cem_unroll
+        else:
+            runner = self.cem_unroll if for_cem else self.fast_unroll
         if runner is not None:
             use_final = not getattr(self.objective, "sum_all_diffs", False)
             return runner.unroll(z_init, act_suffix=actions, return_final_only=use_final)
         return self.unroll(z_init, act_suffix=actions)
 
-    def _eval_costs(self, z_init, actions: torch.Tensor, fp32_obj: bool) -> torch.Tensor:
+    def _eval_costs(self, z_init, actions: torch.Tensor, fp32_obj: bool, for_restart_cem: bool = False) -> torch.Tensor:
         n_cur = actions.shape[1]
         chunk_sz = self.exp_cfg.get("eval_chunk_size", None)
         if chunk_sz is not None and n_cur > int(chunk_sz):
@@ -90,7 +95,7 @@ class HybridCEMAdamPlanner(CEMPlanner):
             parts = []
             for i in range(0, n_cur, cs):
                 act_sub = actions[:, i : i + cs]
-                z_sub = self._run_unroll(z_init, act_sub, for_cem=True)
+                z_sub = self._run_unroll(z_init, act_sub, for_cem=True, for_restart_cem=for_restart_cem)
                 if fp32_obj:
                     with torch.amp.autocast("cuda", enabled=False):
                         c_sub = self.objective(_to_fp32_enc(z_sub), act_sub.float(), keepdims=False).float()
@@ -98,7 +103,7 @@ class HybridCEMAdamPlanner(CEMPlanner):
                     c_sub = self.objective(z_sub, act_sub, keepdims=False).float()
                 parts.append(c_sub)
             return torch.cat(parts, dim=-1)
-        z_pred = self._run_unroll(z_init, actions, for_cem=True)
+        z_pred = self._run_unroll(z_init, actions, for_cem=True, for_restart_cem=for_restart_cem)
         if fp32_obj:
             with torch.amp.autocast("cuda", enabled=False):
                 return self.objective(_to_fp32_enc(z_pred), actions.float(), keepdims=False).float()
@@ -234,6 +239,22 @@ class HybridCEMAdamPlanner(CEMPlanner):
         mean = torch.zeros(plan_length, self.action_dim, device=device)
         std = torch.ones(plan_length, self.action_dim, device=device) * float(self.var_scale)
 
+        used_warm_start = False
+        if (
+            bool(cfg.get("warm_start", False))
+            and self._has_warm_state
+            and self._prev_mean is not None
+            and self._prev_mean.shape[0] > self.num_act_stepped
+        ):
+            shift = int(self.num_act_stepped)
+            rem = min(int(self._prev_mean.shape[0]) - shift, plan_length)
+            if rem > 0:
+                mean[:rem] = self._prev_mean[shift : shift + rem].to(device=device, dtype=mean.dtype)
+                std[:rem] = float(cfg.get("warm_std_scale", 0.5)) * float(self.var_scale)
+                used_warm_start = True
+                cem_iters_min = int(cfg.get("warm_cem_iters_min", cem_iters_min))
+                cem_iters_max = int(cfg.get("warm_cem_iters_max", cem_iters_max))
+
         losses = []
         elite_means = []
         elite_stds = []
@@ -251,16 +272,23 @@ class HybridCEMAdamPlanner(CEMPlanner):
         # === Phase 1: Basin-Preserving CEM (fixed or adaptive handoff) ===
         t_cem0 = time.perf_counter()
         with torch.no_grad(), self._autocast_ctx():
+            post_start = cfg.get("cem_post_iter_start", None)
+            post_samples = cfg.get("cem_post_iter_samples", None)
             for itr in range(cem_iters_max):
+                n_cur = (
+                    int(post_samples)
+                    if (post_start is not None and post_samples is not None and itr >= int(post_start))
+                    else cem_samples
+                )
                 actions = mean.unsqueeze(1) + std.unsqueeze(1) * torch.randn(
-                    plan_length, cem_samples, self.action_dim, device=device, generator=self.local_generator
+                    plan_length, n_cur, self.action_dim, device=device, generator=self.local_generator
                 )
                 actions[:, 0, :] = mean
                 self._clip_max_norms_(actions)
 
                 cost_1d = self._eval_costs(z_init, actions, fp32_obj=cem_fp32_obj)
-                total_candidates += cem_samples
-                total_pred_steps += cem_samples * plan_length
+                total_candidates += n_cur
+                total_pred_steps += n_cur * plan_length
 
                 min_idx = int(cost_1d.argmin().item())
                 min_cost = float(cost_1d[min_idx].item())
@@ -499,7 +527,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
             restart_ratio = float(cfg.get("restart_plateau_ratio", 0.0))
             did_restart = False
             restart_improved = False
-            if (not did_fallback) and restart_ratio > 0.0 and iter0_min_cost is not None:
+            # Gate plateau restart on cold replans only (warm-started replans already start at low iter0_min_cost).
+            if (not did_fallback) and (not used_warm_start) and restart_ratio > 0.0 and iter0_min_cost is not None:
                 cost_ratio = best_cost / max(abs(iter0_min_cost), 1e-6)
                 if cost_ratio > restart_ratio:
                     did_restart = True
@@ -510,14 +539,19 @@ class HybridCEMAdamPlanner(CEMPlanner):
                     r_std = torch.ones(plan_length, self.action_dim, device=device) * float(self.var_scale)
                     r_last_samples = None
                     r_last_costs = None
-                    with torch.no_grad(), self._autocast_ctx():
+                    rst_ctx = (
+                        torch.amp.autocast("cuda", dtype=torch.bfloat16)
+                        if bool(cfg.get("restart_fp8_cem", False))
+                        else self._autocast_ctx()
+                    )
+                    with torch.no_grad(), rst_ctx:
                         for r_itr in range(r_cem_iters):
                             r_acts = r_mean.unsqueeze(1) + r_std.unsqueeze(1) * torch.randn(
                                 plan_length, cem_samples, self.action_dim, device=device, generator=self.local_generator
                             )
                             r_acts[:, 0, :] = r_mean
                             self._clip_max_norms_(r_acts)
-                            r_c = self._eval_costs(z_init, r_acts, fp32_obj=cem_fp32_obj)
+                            r_c = self._eval_costs(z_init, r_acts, fp32_obj=cem_fp32_obj, for_restart_cem=True)
                             total_candidates += cem_samples
                             total_pred_steps += cem_samples * plan_length
                             r_el_idx = torch.topk(-r_c, k=min(self.num_elites, cem_samples)).indices
@@ -627,6 +661,7 @@ class HybridCEMAdamPlanner(CEMPlanner):
             "stop_reason": stop_reason,
             "cem_best_cost": cem_best_cost,
             "iter0_min_cost": iter0_min_cost,
+            "used_warm_start": bool(used_warm_start),
             "did_restart": bool(locals().get("did_restart", False)),
             "restart_improved": bool(locals().get("restart_improved", False)),
             "final_elite_mean": elite_means[-1] if elite_means else None,
@@ -819,6 +854,38 @@ HYBRID_PRESETS: Dict[str, Dict[str, Any]] = {
         "planner_type": "hybrid", "dtype": "fp16", "use_sdpa": True,
         "fast_pred": True, "fp8_cem": False, "compile_mode": "default", "fp32_objective": False,
         "cem_iters_min": 5, "cem_iters_max": 14, "handoff_std": 0.55, "handoff_rel_imp": 0.12,
+        "adam_k": 8, "adam_steps": 10, "adam_init_mode": "tri_lr", "carry_early_best": False,
+        "dual_lr_low": 0.020, "dual_lr_mid": 0.045, "dual_lr_high": 0.075,
+        "adam_lr_min_ratio": 0.1, "adam_grad_clip": 5.0, "adam_early_stop": False,
+        "smooth_check_sigma": 0.04, "smooth_check_k": 8,
+        "restart_plateau_ratio": 0.45, "restart_cem_iters": 5, "restart_adam_steps": 10,
+    },
+    # Sprint 5A: Push DINO-WM strictly past 5.5x-6.5x (zero primary-pass FP8 risk!)
+    "fp16_v32_fp8rst": {
+        "planner_type": "hybrid", "dtype": "fp16", "use_sdpa": True,
+        "fast_pred": True, "fp8_cem": False, "restart_fp8_cem": True, "compile_mode": "default", "fp32_objective": False,
+        "cem_iters_min": 5, "cem_iters_max": 14, "handoff_std": 0.55, "handoff_rel_imp": 0.12,
+        "adam_k": 8, "adam_steps": 10, "adam_init_mode": "tri_lr", "carry_early_best": False,
+        "dual_lr_low": 0.020, "dual_lr_mid": 0.045, "dual_lr_high": 0.075,
+        "adam_lr_min_ratio": 0.1, "adam_grad_clip": 5.0, "adam_early_stop": False,
+        "smooth_check_sigma": 0.04, "smooth_check_k": 8,
+        "restart_plateau_ratio": 0.45, "restart_cem_iters": 5, "restart_adam_steps": 10,
+    },
+    "fp16_v32_std058_fp8rst": {
+        "planner_type": "hybrid", "dtype": "fp16", "use_sdpa": True,
+        "fast_pred": True, "fp8_cem": False, "restart_fp8_cem": True, "compile_mode": "default", "fp32_objective": False,
+        "cem_iters_min": 5, "cem_iters_max": 14, "handoff_std": 0.58, "handoff_rel_imp": 0.12,
+        "adam_k": 8, "adam_steps": 10, "adam_init_mode": "tri_lr", "carry_early_best": False,
+        "dual_lr_low": 0.020, "dual_lr_mid": 0.045, "dual_lr_high": 0.075,
+        "adam_lr_min_ratio": 0.1, "adam_grad_clip": 5.0, "adam_early_stop": False,
+        "smooth_check_sigma": 0.04, "smooth_check_k": 8,
+        "restart_plateau_ratio": 0.45, "restart_cem_iters": 5, "restart_adam_steps": 10,
+    },
+    "fp16_v32_post6_n160_fp8rst": {
+        "planner_type": "hybrid", "dtype": "fp16", "use_sdpa": True,
+        "fast_pred": True, "fp8_cem": False, "restart_fp8_cem": True, "compile_mode": "default", "fp32_objective": False,
+        "cem_iters_min": 5, "cem_iters_max": 14, "handoff_std": 0.55, "handoff_rel_imp": 0.12,
+        "cem_post_iter_start": 6, "cem_post_iter_samples": 160,
         "adam_k": 8, "adam_steps": 10, "adam_init_mode": "tri_lr", "carry_early_best": False,
         "dual_lr_low": 0.020, "dual_lr_mid": 0.045, "dual_lr_high": 0.075,
         "adam_lr_min_ratio": 0.1, "adam_grad_clip": 5.0, "adam_early_stop": False,

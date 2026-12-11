@@ -26,6 +26,7 @@ from evals.simu_env_planning.planning.gc_agent import GC_Agent
 from evals.simu_env_planning.planning.utils import make_td, set_seed
 from evals.utils import make_datasets, prepare_obs
 from experiments.adaptive_cem import PRESETS, AdaptiveCEMPlanner
+from experiments.fast_adaln_predictor import get_or_create_fast_adaln_unroll
 from experiments.fast_predictor import get_or_create_fast_unroll
 from experiments.fp8_linear import get_or_create_fast_fp8_unroll
 from experiments.hybrid_planner import HYBRID_PRESETS, HybridCEMAdamPlanner
@@ -199,6 +200,26 @@ def resolve_spec(spec: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+
+def _get_fast_unroll_for_model(model, spec: Dict[str, Any]):
+    pred_type = getattr(getattr(model, "model", None), "pred_type", "dino_wm")
+    if pred_type == "AdaLN":
+        return get_or_create_fast_adaln_unroll(
+            model,
+            compile_mode=spec.get("compile_mode", "default"),
+            head_align=int(spec.get("head_align", 8)),
+            use_kv_cache_h1=bool(spec.get("use_kv_cache_h1", True)),
+            dtype_tag=str(spec.get("dtype", "bf16")),
+        )
+    return get_or_create_fast_unroll(
+        model,
+        compile_mode=spec.get("compile_mode", "default"),
+        align_to=int(spec.get("align_to", 16)),
+        use_kv_cache_h1=bool(spec.get("use_kv_cache_h1", True)),
+        dtype_tag=str(spec.get("dtype", "bf16")),
+    )
+
+
 def install_planner(cfg, agent, model, spec: Dict[str, Any], default_sdpa: Any):
     """Install AdaptiveCEMPlanner or HybridCEMAdamPlanner with explicit opt-in spec."""
     spec = resolve_spec(spec)
@@ -209,7 +230,7 @@ def install_planner(cfg, agent, model, spec: Dict[str, Any], default_sdpa: Any):
     fp8_unroll = None
     unroll_fn = model.unroll
     if spec.get("fast_pred", False):
-        if spec.get("fp8_cem", False):
+        if spec.get("fp8_cem", False) or spec.get("restart_fp8_cem", False):
             fp8_unroll = get_or_create_fast_fp8_unroll(
                 model,
                 compile_mode=spec.get("compile_mode", "default"),
@@ -218,13 +239,7 @@ def install_planner(cfg, agent, model, spec: Dict[str, Any], default_sdpa: Any):
                 calib_headroom=float(spec.get("fp8_headroom", 1.2)),
             )
         if (spec.get("planner_type") == "hybrid") or (not spec.get("fp8_cem", False)):
-            fast_unroll = get_or_create_fast_unroll(
-                model,
-                compile_mode=spec.get("compile_mode", "default"),
-                align_to=int(spec.get("align_to", 16)),
-                use_kv_cache_h1=bool(spec.get("use_kv_cache_h1", True)),
-                dtype_tag=str(spec.get("dtype", "bf16")),
-            )
+            fast_unroll = _get_fast_unroll_for_model(model, spec)
 
     if spec.get("planner_type") == "hybrid":
         planner = HybridCEMAdamPlanner(
@@ -236,7 +251,8 @@ def install_planner(cfg, agent, model, spec: Dict[str, Any], default_sdpa: Any):
             exp_cfg=spec,
             wm_model=model,
             fast_unroll=fast_unroll,
-            cem_unroll=fp8_unroll if fp8_unroll is not None else fast_unroll,
+            cem_unroll=fp8_unroll if (fp8_unroll is not None and spec.get("fp8_cem", False)) else fast_unroll,
+            restart_cem_unroll=fp8_unroll if (fp8_unroll is not None and (spec.get("restart_fp8_cem", False) or spec.get("fp8_cem", False))) else fast_unroll,
             **cfg.planner,
         )
     else:
@@ -312,22 +328,34 @@ def warmup_gpu(cfg, agent, model, ep_bundle: Dict[str, Any], ep: Dict[str, Any],
                 aux_batches.append(int(warm_spec.get("min_samples", 96)))
             if float(warm_spec.get("adam_fallback_rel_drop", 0.0)) > 0.0:
                 aux_batches.append(int(warm_spec.get("fallback_cem_n", 96)))
+            if warm_spec.get("cem_post_iter_samples") is not None:
+                aux_batches.append(int(warm_spec["cem_post_iter_samples"]))
             if aux_batches:
                 obs_p = prepare_obs(cfg.task_specification.obs, ep_bundle["init_obs"])
                 obs_in = obs_p.to(next(model.parameters()).device, non_blocking=True).unsqueeze(0)
-                fu = get_or_create_fast_unroll(
-                    model,
-                    compile_mode=warm_spec.get("compile_mode", "default"),
-                    align_to=int(warm_spec.get("align_to", 16)),
-                    use_kv_cache_h1=bool(warm_spec.get("use_kv_cache_h1", True)),
-                    dtype_tag=str(warm_spec.get("dtype", "bf16")),
-                )
+                fu = _get_fast_unroll_for_model(model, warm_spec)
                 with torch.no_grad(), autocast_ctx(warm_spec.get("dtype", "bf16")):
                     z_w = model.encode(obs_in, act=True)
                     for ab in sorted(set(aux_batches)):
                         a_aux = torch.zeros(int(cfg.planner.horizon), ab, int(model.action_dim), device=obs_in.device)
                         _ = fu.unroll(z_w, act_suffix=a_aux, return_final_only=True)
                         _ = fu.unroll(z_w, act_suffix=a_aux, return_final_only=True)
+                torch.cuda.synchronize()
+            if warm_spec.get("restart_fp8_cem", False):
+                obs_p = prepare_obs(cfg.task_specification.obs, ep_bundle["init_obs"])
+                obs_in = obs_p.to(next(model.parameters()).device, non_blocking=True).unsqueeze(0)
+                fp8_u = get_or_create_fast_fp8_unroll(
+                    model,
+                    compile_mode=warm_spec.get("compile_mode", "default"),
+                    align_to=int(warm_spec.get("align_to", 16)),
+                    use_kv_cache_h1=bool(warm_spec.get("use_kv_cache_h1", True)),
+                    calib_headroom=float(warm_spec.get("fp8_headroom", 1.2)),
+                )
+                with torch.no_grad(), torch.amp.autocast("cuda", dtype=torch.bfloat16):
+                    z_w = model.encode(obs_in, act=True)
+                    a_w = torch.zeros(int(cfg.planner.horizon), int(cfg.planner.num_samples), int(model.action_dim), device=obs_in.device)
+                    _ = fp8_u.unroll(z_w, act_suffix=a_w, return_final_only=True)
+                    _ = fp8_u.unroll(z_w, act_suffix=a_w, return_final_only=True)
                 torch.cuda.synchronize()
             _, wt2, _ = run_single_act_timed(cfg, agent, model, ep_bundle, ep, warm_spec, default_sdpa)
             print(f"[WARMUP arm={idx}] compile+first={wt:.2f}s, steady_warm={wt2:.2f}s, peak_vram={wm.get('peak_vram_gb', 0):.2f}GB", flush=True)
