@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="264" viewBox="0 0 900 264"><title>Seed 1 · median paired speed and executed success relative to full CEM</title>
+<text x="8" y="20" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="700">Policy</text>
+<text x="200" y="20" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="700">Speedup</text>
+<text x="397" y="20" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="700">Solved</text>
+<text x="502" y="20" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="700">Success change (pp)</text>
+<text x="887" y="20" text-anchor="end" font-family="DejaVu Sans" font-size="16" fill="#12334b" font-weight="700">Lower limit</text>
+<rect x="0" y="130" width="900" height="38" rx="4" fill="#e0f3ee"/>
+<line x1="502.0" x2="502.0" y1="54" y2="259" stroke="#d4dfe6" stroke-width="1.8" stroke-dasharray="none"/>
+<text x="502.0" y="46" text-anchor="middle" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">−8</text>
+<line x1="569.5" x2="569.5" y1="54" y2="259" stroke="#ae451e" stroke-width="1.8" stroke-dasharray="5 4"/>
+<text x="569.5" y="46" text-anchor="middle" font-family="DejaVu Sans" font-size="16" fill="#ae451e" font-weight="700">−3</text>
+<line x1="610.0" x2="610.0" y1="54" y2="259" stroke="#465f72" stroke-width="1.8" stroke-dasharray="none"/>
+<text x="610.0" y="46" text-anchor="middle" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">0</text>
+<line x1="691.0" x2="691.0" y1="54" y2="259" stroke="#d4dfe6" stroke-width="1.8" stroke-dasharray="none"/>
+<text x="691.0" y="46" text-anchor="middle" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">6</text>
+<line x1="772.0" x2="772.0" y1="54" y2="259" stroke="#d4dfe6" stroke-width="1.8" stroke-dasharray="none"/>
+<text x="772.0" y="46" text-anchor="middle" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">12</text>
+<text x="8" y="73" text-anchor="start" font-family="DejaVu Sans" font-size="18" fill="#12334b" font-weight="400">Hybrid v3.1</text>
+<rect x="184" y="59" width="46.97472010408298" height="16" rx="2" fill="#315e99"/>
+<text x="380" y="73" text-anchor="end" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="700">4.92×</text>
+<text x="430" y="73" text-anchor="middle" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="400">64/96</text>
+<line x1="575.3846153846154" x2="729.1176470588236" y1="67" y2="67" stroke="#06746b" stroke-width="4" stroke-dasharray="none"/>
+<line x1="575.3846153846154" x2="575.3846153846154" y1="60" y2="74" stroke="#06746b" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="729.1176470588236" x2="729.1176470588236" y1="60" y2="74" stroke="#06746b" stroke-width="2.5" stroke-dasharray="none"/>
+<circle cx="652.1875" cy="67" r="7" fill="#06746b"/>
+<text x="887" y="73" text-anchor="end" font-family="DejaVu Sans" font-size="18" fill="#06746b" font-weight="700">−2.56</text>
+<text x="8" y="114" text-anchor="start" font-family="DejaVu Sans" font-size="18" fill="#12334b" font-weight="400">All-ten exit</text>
+<rect x="184" y="100" width="55.32411516980684" height="16" rx="2" fill="#315e99"/>
+<text x="380" y="114" text-anchor="end" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="700">5.80×</text>
+<text x="430" y="114" text-anchor="middle" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="400">61/96</text>
+<line x1="534.1573033707865" x2="688.6407766990292" y1="108" y2="108" stroke="#ae451e" stroke-width="4" stroke-dasharray="none"/>
+<line x1="534.1573033707865" x2="534.1573033707865" y1="101" y2="115" stroke="#ae451e" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="688.6407766990292" x2="688.6407766990292" y1="101" y2="115" stroke="#ae451e" stroke-width="2.5" stroke-dasharray="none"/>
+<circle cx="610.0" cy="108" r="7" fill="#ae451e"/>
+<text x="887" y="114" text-anchor="end" font-family="DejaVu Sans" font-size="18" fill="#ae451e" font-weight="700">−5.62</text>
+<text x="8" y="155" text-anchor="start" font-family="DejaVu Sans" font-size="18" fill="#12334b" font-weight="700">Wide first</text>
+<rect x="184" y="141" width="61.11711822758988" height="16" rx="2" fill="#06746b"/>
+<text x="380" y="155" text-anchor="end" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="700">6.41×</text>
+<text x="430" y="155" text-anchor="middle" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="400">65/96</text>
+<line x1="575.8191643424158" x2="758.3516483516482" y1="149" y2="149" stroke="#06746b" stroke-width="4" stroke-dasharray="none"/>
+<line x1="575.8191643424158" x2="575.8191643424158" y1="142" y2="156" stroke="#06746b" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="758.3516483516482" x2="758.3516483516482" y1="142" y2="156" stroke="#06746b" stroke-width="2.5" stroke-dasharray="none"/>
+<circle cx="666.25" cy="149" r="7" fill="#06746b"/>
+<text x="887" y="155" text-anchor="end" font-family="DejaVu Sans" font-size="18" fill="#06746b" font-weight="700">−2.53</text>
+<text x="8" y="196" text-anchor="start" font-family="DejaVu Sans" font-size="18" fill="#12334b" font-weight="400">Small · fixed</text>
+<rect x="184" y="182" width="92.9426588169935" height="16" rx="2" fill="#315e99"/>
+<text x="380" y="196" text-anchor="end" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="700">9.74×</text>
+<text x="430" y="196" text-anchor="middle" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="400">65/96</text>
+<line x1="559.048543109625" x2="764.6874999999999" y1="190" y2="190" stroke="#ae451e" stroke-width="4" stroke-dasharray="none"/>
+<line x1="559.048543109625" x2="559.048543109625" y1="183" y2="197" stroke="#ae451e" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="764.6874999999999" x2="764.6874999999999" y1="183" y2="197" stroke="#ae451e" stroke-width="2.5" stroke-dasharray="none"/>
+<circle cx="666.25" cy="190" r="7" fill="#ae451e"/>
+<text x="887" y="196" text-anchor="end" font-family="DejaVu Sans" font-size="18" fill="#ae451e" font-weight="700">−3.77</text>
+<text x="8" y="237" text-anchor="start" font-family="DejaVu Sans" font-size="18" fill="#12334b" font-weight="400">Small · relative</text>
+<rect x="184" y="223" width="120.08440031693914" height="16" rx="2" fill="#315e99"/>
+<text x="380" y="237" text-anchor="end" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="700">12.59×</text>
+<text x="430" y="237" text-anchor="middle" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="400">62/96</text>
+<line x1="508.74092741935476" x2="732.7272727272727" y1="231" y2="231" stroke="#ae451e" stroke-width="4" stroke-dasharray="none"/>
+<line x1="508.74092741935476" x2="508.74092741935476" y1="224" y2="238" stroke="#ae451e" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="732.7272727272727" x2="732.7272727272727" y1="224" y2="238" stroke="#ae451e" stroke-width="2.5" stroke-dasharray="none"/>
+<circle cx="624.0625" cy="231" r="7" fill="#ae451e"/>
+<text x="887" y="237" text-anchor="end" font-family="DejaVu Sans" font-size="18" fill="#ae451e" font-weight="700">−7.50</text>
+</svg>

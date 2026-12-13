@@ -96,6 +96,8 @@ def build_dev21_manifest(dset, val96_entries, traj_len=31, dev_seed=2026):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--val-seed", type=int, default=1,
+                        help="Non-default seeds generate validation data only, leaving dev21 intact.")
     parser.add_argument(
         "--out_dir",
         default=str(Path(os.environ.get("JEPAWM_LOGS", REPO_ROOT / "logs")) / "manifests"),
@@ -106,14 +108,17 @@ def main():
     cfg = benchmark.config_for("pusht", "dino-wm")
     dset, _ = make_datasets(cfg["model_kwargs"]["data"], cfg["model_kwargs"]["data_aug"], world_size=1, rank=0)
     traj_len = cfg["model_kwargs"]["data"]["custom"]["frameskip"] * cfg["task_specification"]["goal_H"] + 1
-    val96 = build_val96_manifest(dset, traj_len=traj_len)
-    dev21 = build_dev21_manifest(dset, val96, traj_len=traj_len)
+    val96 = build_val96_manifest(dset, traj_len=traj_len, seed=args.val_seed)
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    val_path = out_dir / "pusht_val96_seed1_r8.json"
-    dev_path = out_dir / "pusht_dev21.json"
+    val_path = out_dir / f"pusht_val96_seed{args.val_seed}_r8.json"
     val_path.write_text(json.dumps(val96, indent=2))
+    if args.val_seed != 1:
+        print(f"Wrote {val_path} ({len(val96)} episodes)")
+        return
+    dev21 = build_dev21_manifest(dset, val96, traj_len=traj_len)
+    dev_path = out_dir / "pusht_dev21.json"
     dev_path.write_text(json.dumps(dev21, indent=2))
 
     traj_counts = {}

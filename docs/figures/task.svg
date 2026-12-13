@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="159" viewBox="0 0 900 159"><title>Illustration of the Push-T goal and candidate scoring</title>
+<rect x="0" y="0" width="203" height="158" rx="8" fill="#eff4f7"/>
+<rect x="109" y="13" width="77" height="22" rx="0" fill="#a2dad1"/>
+<rect x="136" y="33" width="23" height="55" rx="0" fill="#a2dad1"/>
+<rect x="45" y="70" width="77" height="22" rx="0" fill="#315e99"/>
+<rect x="72" y="90" width="23" height="55" rx="0" fill="#315e99"/>
+<circle cx="26" cy="127" r="13" fill="#12334b"/>
+<text x="15" y="33" text-anchor="start" font-family="DejaVu Sans" font-size="18" fill="#06746b" font-weight="700">Goal</text>
+<line x1="65" x2="105" y1="27" y2="27" stroke="#06746b" stroke-width="2" stroke-dasharray="none"/>
+<text x="246" y="30" text-anchor="start" font-family="DejaVu Sans" font-size="20" fill="#12334b" font-weight="700">One candidate plan</text>
+<text x="246" y="58" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#465f72" font-weight="400">6 prediction steps, each with 5 actions</text>
+<rect x="246" y="78" width="8" height="29" rx="1" fill="#06746b"/>
+<rect x="256" y="78" width="8" height="29" rx="1" fill="#06746b"/>
+<rect x="266" y="78" width="8" height="29" rx="1" fill="#06746b"/>
+<rect x="276" y="78" width="8" height="29" rx="1" fill="#06746b"/>
+<rect x="286" y="78" width="8" height="29" rx="1" fill="#06746b"/>
+<text x="269" y="131" text-anchor="middle" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">1</text>
+<rect x="307" y="78" width="8" height="29" rx="1" fill="#315e99"/>
+<rect x="317" y="78" width="8" height="29" rx="1" fill="#315e99"/>
+<rect x="327" y="78" width="8" height="29" rx="1" fill="#315e99"/>
+<rect x="337" y="78" width="8" height="29" rx="1" fill="#315e99"/>
+<rect x="347" y="78" width="8" height="29" rx="1" fill="#315e99"/>
+<text x="330" y="131" text-anchor="middle" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">2</text>
+<rect x="368" y="78" width="8" height="29" rx="1" fill="#06746b"/>
+<rect x="378" y="78" width="8" height="29" rx="1" fill="#06746b"/>
+<rect x="388" y="78" width="8" height="29" rx="1" fill="#06746b"/>
+<rect x="398" y="78" width="8" height="29" rx="1" fill="#06746b"/>
+<rect x="408" y="78" width="8" height="29" rx="1" fill="#06746b"/>
+<text x="391" y="131" text-anchor="middle" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">3</text>
+<rect x="429" y="78" width="8" height="29" rx="1" fill="#315e99"/>
+<rect x="439" y="78" width="8" height="29" rx="1" fill="#315e99"/>
+<rect x="449" y="78" width="8" height="29" rx="1" fill="#315e99"/>
+<rect x="459" y="78" width="8" height="29" rx="1" fill="#315e99"/>
+<rect x="469" y="78" width="8" height="29" rx="1" fill="#315e99"/>
+<text x="452" y="131" text-anchor="middle" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">4</text>
+<rect x="490" y="78" width="8" height="29" rx="1" fill="#06746b"/>
+<rect x="500" y="78" width="8" height="29" rx="1" fill="#06746b"/>
+<rect x="510" y="78" width="8" height="29" rx="1" fill="#06746b"/>
+<rect x="520" y="78" width="8" height="29" rx="1" fill="#06746b"/>
+<rect x="530" y="78" width="8" height="29" rx="1" fill="#06746b"/>
+<text x="513" y="131" text-anchor="middle" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">5</text>
+<rect x="551" y="78" width="8" height="29" rx="1" fill="#315e99"/>
+<rect x="561" y="78" width="8" height="29" rx="1" fill="#315e99"/>
+<rect x="571" y="78" width="8" height="29" rx="1" fill="#315e99"/>
+<rect x="581" y="78" width="8" height="29" rx="1" fill="#315e99"/>
+<rect x="591" y="78" width="8" height="29" rx="1" fill="#315e99"/>
+<text x="574" y="131" text-anchor="middle" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">6</text>
+<line x1="618" x2="665" y1="91" y2="91" stroke="#465f72" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="657" x2="665" y1="85" y2="91" stroke="#465f72" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="657" x2="665" y1="97" y2="91" stroke="#465f72" stroke-width="2.5" stroke-dasharray="none"/>
+<rect x="683" y="10" width="217" height="138" rx="7" fill="#e0f3ee"/>
+<text x="791" y="42" text-anchor="middle" font-family="DejaVu Sans" font-size="18" fill="#06746b" font-weight="700">Frozen predictor</text>
+<text x="791" y="72" text-anchor="middle" font-family="DejaVu Sans" font-size="18" fill="#12334b" font-weight="400">Compare final</text>
+<text x="791" y="94" text-anchor="middle" font-family="DejaVu Sans" font-size="18" fill="#12334b" font-weight="400">features to goal</text>
+<text x="791" y="127" text-anchor="middle" font-family="DejaVu Sans" font-size="18" fill="#06746b" font-weight="700">Rank plans</text>
+</svg>

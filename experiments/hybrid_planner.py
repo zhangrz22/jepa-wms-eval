@@ -109,6 +109,26 @@ class HybridCEMAdamPlanner(CEMPlanner):
                 return self.objective(_to_fp32_enc(z_pred), actions.float(), keepdims=False).float()
         return self.objective(z_pred, actions, keepdims=False).float()
 
+    def _cem_noise(self, length, count, device):
+        # Flattened actions are (frame, control). Only CEM shares a draw across
+        # frames. Adam still has one variable per primitive action.
+        repeat = int(self.exp_cfg.get("cem_action_repeat", 1))
+        if repeat < 1 or self.action_dim % repeat:
+            raise ValueError("cem_action_repeat must divide the flattened action dimension")
+        block = int(self.exp_cfg.get("cem_correlated_block", 1))
+        if block < 1 or self.action_dim % block or (block > 1 and repeat > 1):
+            raise ValueError("correlated blocks must divide action_dim and cannot be combined with repetition")
+        noise = torch.randn(length, count, self.action_dim // repeat,
+                            device=device, generator=self.local_generator)
+        if block > 1:
+            # Square root of (I + 11^T)/2. Each primitive keeps unit variance,
+            # with correlation 1/2 inside the block. The independent directions
+            # retain half their variance and no extra random draws are needed.
+            z = noise.view(length, count, block, -1)
+            shared = z.mean(dim=2, keepdim=True)
+            return ((z + (math.sqrt(block + 1) - 1) * shared) / math.sqrt(2)).view_as(noise)
+        return noise.repeat(1, 1, repeat) if repeat > 1 else noise
+
     def _clip_max_norms_(self, actions: torch.Tensor):
         if self.max_norms is not None:
             T = actions.shape[0]
@@ -210,15 +230,72 @@ class HybridCEMAdamPlanner(CEMPlanner):
         eval_mode: bool = False,
         **kwargs,
     ) -> PlanningResult:
+        if self.exp_cfg.get("retry_v31"):
+            return self._plan_with_retry(z_init, steps_left)
+        return self._plan_once(z_init, steps_left)
+
+    def _plan_with_retry(self, z_init, steps_left):
+        """Cold plans only. A cheap proposal may invoke the original v3.1 search."""
         cfg = self.exp_cfg
+        if cfg.get("warm_start") or cfg.get("restart_plateau_ratio"):
+            raise ValueError("the proposal must be cold and have its own restart disabled")
+        initial_rng = self.local_generator.get_state()
+        proposal = self._plan_once(z_init, steps_left)
+        first = self.last_plan_meta
+        cost = first["final_min_cost"]
+        limit = cfg.get("retry_cost_limit")
+        if limit is None:
+            limit = cfg["retry_ratio"] * first["iter0_min_cost"]
+        first.update(proposal_cost=cost, retry_threshold=limit, did_retry=False, retry_won=False,
+                     retry_cem_iters=0, retry_adam_steps=0)
+        if cost <= limit:
+            return proposal
+
+        # Replay the same full search as the reference, independent of how
+        # many samples the proposal consumed. Both passes are inside act().
+        proposal_mean = self._prev_mean
+        self.local_generator.set_state(initial_rng)
+        self.reset_episode_state()
+        self.exp_cfg = HYBRID_PRESETS["fp16_v31_K8_S10_restart"]
+        try:
+            backup = self._plan_once(z_init, steps_left)
+        finally:
+            self.exp_cfg = cfg
+        second = self.last_plan_meta
+        won = second["final_min_cost"] < cost
+        if not won:
+            self._prev_mean = proposal_mean
+        for key in ("iters_run", "max_iters", "total_candidates", "total_pred_steps", "cem_iters",
+                    "adam_steps_run", "cem_time_s", "adam_time_s"):
+            first[key] += second[key]
+        first.update(did_retry=True, retry_won=won, retry_cost=second["final_min_cost"],
+                     retry_cem_iters=second["cem_iters"], retry_adam_steps=second["adam_steps_run"],
+                     retry_first_min=second["iter0_min_cost"], did_restart=second["did_restart"],
+                     restart_improved=second["restart_improved"], final_min_cost=min(cost, second["final_min_cost"]),
+                     stop_reason="retry_v31_won" if won else "retry_kept_proposal")
+        self.last_plan_meta = first
+        return backup if won else proposal
+
+    def _plan_once(self, z_init, steps_left):
+        cfg = self.exp_cfg
+        rescue_cfg = cfg.get("before_restart")
+        rescue_rng = self.local_generator.get_state() if rescue_cfg else None
+        rescue = None
+        rescue_improved = False
         plan_length = int(min(self.horizon, steps_left)) if steps_left is not None else int(self.horizon)
         cem_iters_fixed = int(cfg.get("cem_iters", 4))
         cem_iters_min = int(cfg.get("cem_iters_min", cem_iters_fixed))
         cem_iters_max = int(cfg.get("cem_iters_max", cem_iters_fixed))
         handoff_std = cfg.get("handoff_std", None)
         handoff_rel_imp = cfg.get("handoff_rel_imp", None)
+        elite_ratio = cfg.get("handoff_elite_ratio")
+        gate_min = int(cfg.get("handoff_elite_min", cem_iters_min))
+        gate_rank = cfg.get("handoff_elite_rank")
+        gate_mean = bool(cfg.get("handoff_require_mean", False))
+        elite_handoff = False
 
         cem_samples = int(cfg.get("cem_samples", self.num_samples))
+        cem_elites = int(cfg.get("cem_elites", self.num_elites))
         adam_k = int(cfg.get("adam_k", 16))
         adam_steps = int(cfg.get("adam_steps", 14))
         adam_lr_min_ratio = float(cfg.get("adam_lr_min_ratio", 0.1))
@@ -281,8 +358,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
                     if (post_start is not None and post_samples is not None and itr >= int(post_start))
                     else cem_samples
                 )
-                actions = mean.unsqueeze(1) + std.unsqueeze(1) * torch.randn(
-                    plan_length, n_cur, self.action_dim, device=device, generator=self.local_generator
+                actions = mean.unsqueeze(1) + std.unsqueeze(1) * self._cem_noise(
+                    plan_length, n_cur, device
                 )
                 actions[:, 0, :] = mean
                 self._clip_max_norms_(actions)
@@ -299,7 +376,7 @@ class HybridCEMAdamPlanner(CEMPlanner):
                     best_cost = min_cost
                     best_action = actions[:, min_idx].detach().float().clone()
 
-                elites_idx = torch.topk(-cost_1d, k=min(self.num_elites, n_cur)).indices
+                elites_idx = torch.topk(-cost_1d, k=min(cem_elites, n_cur)).indices
                 elites = actions[:, elites_idx]
                 elite_costs = cost_1d[elites_idx]
 
@@ -328,6 +405,18 @@ class HybridCEMAdamPlanner(CEMPlanner):
                     std_ok = (handoff_std is None) or (cur_std <= float(handoff_std))
                     imp_ok = (handoff_rel_imp is None) or (rel_imp <= float(handoff_rel_imp))
                     if std_ok and imp_ok:
+                        break
+                if (elite_ratio is not None and iter0_min_cost > 0 and not used_warm_start
+                        and gate_min <= cem_iters_run < cem_iters_max):
+                    # topk sorts by increasing cost here. Slot zero scored the
+                    # incoming mean, not the updated mean that seeds Adam.
+                    if gate_rank is not None and not 1 <= gate_rank <= len(elite_costs):
+                        raise ValueError("handoff_elite_rank must index the retained samples")
+                    score = elite_costs.max() if gate_rank is None else elite_costs[gate_rank - 1]
+                    if gate_mean:
+                        score = torch.maximum(score, cost_1d[0])
+                    if float(score.item()) <= float(elite_ratio) * iter0_min_cost:
+                        elite_handoff = True
                         break
                 prev_cem_best = best_cost
 
@@ -539,6 +628,29 @@ class HybridCEMAdamPlanner(CEMPlanner):
             # Gate plateau restart on cold replans only (warm-started replans already start at low iter0_min_cost).
             if (not did_fallback) and (not used_warm_start) and restart_ratio > 0.0 and iter0_min_cost is not None and iter0_min_cost > 0.0:
                 cost_ratio = best_cost / max(abs(iter0_min_cost), 1e-6)
+                if rescue_cfg and cost_ratio > restart_ratio:
+                    # Check another motion prior before paying for the wide restart.
+                    # Preserve the original stream if a wide restart is still needed.
+                    resume_rng = self.local_generator.get_state()
+                    self.local_generator.set_state(rescue_rng)
+                    self.exp_cfg = rescue_cfg
+                    try:
+                        self._plan_once(z_init, steps_left)
+                        rescue = self.last_plan_meta
+                        rescue_action = self._prev_mean
+                    finally:
+                        self.exp_cfg = cfg
+                        self.local_generator.set_state(resume_rng)
+                    total_candidates += rescue["total_candidates"]
+                    total_pred_steps += rescue["total_pred_steps"]
+                    cem_iters_run += rescue["cem_iters"]
+                    adam_steps_run += rescue["adam_steps_run"]
+                    if rescue["final_min_cost"] < best_cost:
+                        best_action = rescue_action
+                        best_cost = rescue["final_min_cost"]
+                        rescue_improved = True
+                        stop_reason = "correlated_proposal"
+                    cost_ratio = best_cost / max(abs(iter0_min_cost), 1e-6)
                 if cost_ratio > restart_ratio:
                     did_restart = True
                     r_cem_iters = int(cfg.get("restart_cem_iters", 5))
@@ -555,15 +667,15 @@ class HybridCEMAdamPlanner(CEMPlanner):
                     )
                     with torch.no_grad(), rst_ctx:
                         for r_itr in range(r_cem_iters):
-                            r_acts = r_mean.unsqueeze(1) + r_std.unsqueeze(1) * torch.randn(
-                                plan_length, cem_samples, self.action_dim, device=device, generator=self.local_generator
+                            r_acts = r_mean.unsqueeze(1) + r_std.unsqueeze(1) * self._cem_noise(
+                                plan_length, cem_samples, device
                             )
                             r_acts[:, 0, :] = r_mean
                             self._clip_max_norms_(r_acts)
                             r_c = self._eval_costs(z_init, r_acts, fp32_obj=cem_fp32_obj, for_restart_cem=True)
                             total_candidates += cem_samples
                             total_pred_steps += cem_samples * plan_length
-                            r_el_idx = torch.topk(-r_c, k=min(self.num_elites, cem_samples)).indices
+                            r_el_idx = torch.topk(-r_c, k=min(cem_elites, cem_samples)).indices
                             r_el = r_acts[:, r_el_idx]
                             r_new_mean = r_el.mean(dim=1)
                             r_new_std = r_el.std(dim=1)
@@ -665,6 +777,10 @@ class HybridCEMAdamPlanner(CEMPlanner):
         self.last_plan_meta = {
             "iters_run": cem_iters_run + adam_steps_run,
             "cem_iters": cem_iters_run,
+            "cem_action_repeat": int(cfg.get("cem_action_repeat", 1)),
+            "cem_correlated_block": int(cfg.get("cem_correlated_block", 1)),
+            "cem_elites": cem_elites,
+            "elite_handoff": elite_handoff,
             "adam_steps_run": adam_steps_run,
             "adam_k": adam_k,
             "cem_time_s": cem_time_s,
@@ -682,6 +798,13 @@ class HybridCEMAdamPlanner(CEMPlanner):
             "final_min_cost": best_cost,
             "final_std_mean": cem_std_mean,
         }
+        if rescue_cfg:
+            self.last_plan_meta.update(
+                tried_correlated=rescue is not None, correlated_improved=rescue_improved,
+                correlated_cem_iters=rescue["cem_iters"] if rescue else 0,
+                correlated_cost=rescue["final_min_cost"] if rescue else None,
+                correlated_first_min=rescue["iter0_min_cost"] if rescue else None,
+            )
         return PlanningResult(
             actions=a,
             losses=torch.tensor(losses).detach().unsqueeze(-1),
