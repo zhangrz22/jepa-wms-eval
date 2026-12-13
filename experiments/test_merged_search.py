@@ -22,9 +22,13 @@ class SharedSearchTest(unittest.TestCase):
     def setUp(self):
         self.specs = specs_for(SimpleNamespace(action_ratio=5), "dino-wm")
 
-    def test_published_spectral300_matches_the_evaluated_arm(self):
-        config = Path(__file__).with_name("configs") / "spectral300.json"
-        self.assertEqual(ev.parse_spec(config.read_text()), self.specs["spectral300"])
+    def test_published_configs_match_the_evaluated_arms(self):
+        for model in ("dino-wm", "jepa-wm"):
+            specs = specs_for(SimpleNamespace(action_ratio=5), model)
+            for name in ("spectral150", "spectral300"):
+                with self.subTest(model=model, arm=name):
+                    config = Path(__file__).with_name("configs") / f"{name}.json"
+                    self.assertEqual(ev.parse_spec(config.read_text()), specs[name])
 
     def test_main_spectrum_and_hybrid_layout(self):
         for n in (150, 300):
