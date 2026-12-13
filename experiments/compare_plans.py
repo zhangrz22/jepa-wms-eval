@@ -125,7 +125,7 @@ def checked_prefix(path, episodes, provenance, orders, rank):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default="dino-wm", choices=["dino-wm", "jepa-wm"])
-    parser.add_argument("--split", choices=["dev21", "val96_seed1_r8", "val96_seed2_r8", "main96"],
+    parser.add_argument("--split", choices=["dev21", "val96_seed1_r8", "val96_seed2_r8", "main96", "train185"],
                         default="dev21")
     parser.add_argument("--shard", default="0/1")
     parser.add_argument("--arms", nargs="+", default=["base", "v31", "elite"],
@@ -157,6 +157,12 @@ def main():
         episodes.sort(key=lambda e: e["ep_id"] != args.check_first)
         assert episodes[0]["ep_id"] == args.check_first
     cfg, dset, prep, model, env, agent, sdpa = ev.build_runtime(args.model, torch.device("cuda:0"))
+    if args.split == "train185":
+        from manifests import train_dataset, train185_manifest
+        train = train_dataset(prep)
+        if json.loads(manifest.read_text()) != train185_manifest(train, dset):
+            raise ValueError("train185 must match the frozen stress test")
+        dset = train
     if args.split == "main96":
         from manifests import main96_manifest
         if json.loads(manifest.read_text()) != main96_manifest(dset):

@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+import random
 import sys
 from pathlib import Path
 
@@ -115,9 +116,52 @@ def main96_manifest(dset):
     return rows
 
 
+def train_dataset(preprocessor):
+    from app.plan_common.datasets.pusht_dset import PushTDataset
+    return PushTDataset(data_path=Path(os.environ["JEPAWM_DSET"]) / "pusht_noise/train",
+                        transform=preprocessor.transform)
+
+
+def train185_manifest(train, val):
+    """One new rollout per initial state, excluding archived planning task IDs."""
+    used = set()
+    archives = ("cem_interventions/tasks", "precision_stress/confirmation", "precision_stress/tasks",
+                "pusht_recovery/development", "pusht_recovery/schedule_development",
+                "selective_extension/confirmation", "selective_extension/development")
+    for path in archives:
+        tasks = json.loads((REPO_ROOT / f"research/{path}.json").read_text())
+        if isinstance(tasks, dict):
+            assert tasks["split"] == "train"
+            tasks = tasks["tasks"]
+        used.update(t["trajectory_id"] for t in tasks)
+    starts = [tuple(x) for x in train.states[:, 0, :5].tolist()]
+    val_starts = {tuple(x) for x in val.states[:, 0, :5].tolist()}
+    if len(train) != 18685 or len(set(starts)) != 185 or set(starts) & val_starts:
+        raise ValueError("Unexpected Push-T source groups")
+    seen = {starts[i] for i in used}
+    groups = {}
+    for i, start in enumerate(starts):
+        if i not in used and train.get_seq_length(i) >= 31:
+            groups.setdefault(start, []).append(i)
+    rng = random.Random(20261213)
+    origins = list(groups)
+    rng.shuffle(origins)
+    rows = []
+    for i, key in enumerate(origins):
+        traj = rng.choice(groups[key])
+        length = int(train.get_seq_length(traj))
+        rows.append(dict(ep_id=i, split="train185", traj_id=traj, offset=rng.randrange(length - 30),
+                         ep_seed=2700000+i, plan_seed=2800000+i, traj_len=31, seq_length=length,
+                         seen_origin=key in seen))
+    assert len(rows) == 185 and sum(not row["seen_origin"] for row in rows) == 18
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--main96", action="store_true", help="Convert only the original main validation manifest")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--main96", action="store_true", help="Convert only the original main validation manifest")
+    group.add_argument("--train185", action="store_true", help="Separate train-split planner stress test")
     parser.add_argument("--val-seed", type=int, default=1,
                         help="Non-default seeds generate validation data only, leaving dev21 intact.")
     parser.add_argument(
@@ -129,7 +173,13 @@ def main():
     benchmark.configure_paths()
     os.chdir(REPO_ROOT / "jepa-wms")
     cfg = benchmark.config_for("pusht", "dino-wm")
-    dset, _ = make_datasets(cfg["model_kwargs"]["data"], cfg["model_kwargs"]["data_aug"], world_size=1, rank=0)
+    dset, prep = make_datasets(cfg["model_kwargs"]["data"], cfg["model_kwargs"]["data_aug"], world_size=1, rank=0)
+    if args.train185:
+        args.out_dir.mkdir(parents=True, exist_ok=True)
+        path = args.out_dir / "pusht_train185.json"
+        path.write_text(json.dumps(train185_manifest(train_dataset(prep), dset), indent=2))
+        print(f"Wrote {path} (185 distinct initial states)")
+        return
     if args.main96:
         args.out_dir.mkdir(parents=True, exist_ok=True)
         path = args.out_dir / "pusht_main96.json"
