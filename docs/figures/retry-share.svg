@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="211" viewBox="0 0 900 211"><title>What fraction of episodes and total time involved a retry?</title>
+<text x="3" y="21" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="700">Small first</text>
+<text x="214" y="21" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="700">Episodes with retry</text>
+<text x="559" y="21" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="700">Time in retry episodes</text>
+<text x="3" y="60" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="400">Seed 1 · relative</text>
+<rect x="214" y="45" width="232" height="18" rx="2" fill="#eff4f7"/>
+<rect x="214" y="45" width="74.91666666666667" height="18" rx="2" fill="#315e99"/>
+<text x="461" y="60" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#315e99" font-weight="700">32.3%</text>
+<rect x="559" y="45" width="232" height="18" rx="2" fill="#eff4f7"/>
+<rect x="559" y="45" width="155.94417849577997" height="18" rx="2" fill="#ae451e"/>
+<text x="806" y="60" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#ae451e" font-weight="700">67.2%</text>
+<text x="3" y="103" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="400">Seed 1 · fixed</text>
+<rect x="214" y="88" width="232" height="18" rx="2" fill="#eff4f7"/>
+<rect x="214" y="88" width="108.75" height="18" rx="2" fill="#315e99"/>
+<text x="461" y="103" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#315e99" font-weight="700">46.9%</text>
+<rect x="559" y="88" width="232" height="18" rx="2" fill="#eff4f7"/>
+<rect x="559" y="88" width="182.23100087413619" height="18" rx="2" fill="#ae451e"/>
+<text x="806" y="103" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#ae451e" font-weight="700">78.5%</text>
+<text x="3" y="146" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="400">Seed 2 · relative</text>
+<rect x="214" y="131" width="232" height="18" rx="2" fill="#eff4f7"/>
+<rect x="214" y="131" width="87.0" height="18" rx="2" fill="#315e99"/>
+<text x="461" y="146" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#315e99" font-weight="700">37.5%</text>
+<rect x="559" y="131" width="232" height="18" rx="2" fill="#eff4f7"/>
+<rect x="559" y="131" width="168.7021558370211" height="18" rx="2" fill="#ae451e"/>
+<text x="806" y="146" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#ae451e" font-weight="700">72.7%</text>
+<text x="3" y="189" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="400">Seed 2 · fixed</text>
+<rect x="214" y="174" width="232" height="18" rx="2" fill="#eff4f7"/>
+<rect x="214" y="174" width="96.66666666666667" height="18" rx="2" fill="#315e99"/>
+<text x="461" y="189" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#315e99" font-weight="700">41.7%</text>
+<rect x="559" y="174" width="232" height="18" rx="2" fill="#eff4f7"/>
+<rect x="559" y="174" width="177.6069416098946" height="18" rx="2" fill="#ae451e"/>
+<text x="806" y="189" text-anchor="start" font-family="DejaVu Sans" font-size="17" fill="#ae451e" font-weight="700">76.6%</text>
+</svg>

@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="208" viewBox="0 0 900 208"><title>Correlation of five consecutive proposals for one action coordinate</title>
+<text x="8" y="25" text-anchor="start" font-family="DejaVu Sans" font-size="19" fill="#12334b" font-weight="700">Independent</text>
+<rect x="8" y="46" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="36" y="46" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="64" y="46" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="92" y="46" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="120" y="46" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="8" y="74" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="36" y="74" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="64" y="74" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="92" y="74" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="120" y="74" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="8" y="102" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="36" y="102" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="64" y="102" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="92" y="102" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="120" y="102" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="8" y="130" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="36" y="130" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="64" y="130" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="92" y="130" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="120" y="130" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="8" y="158" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="36" y="158" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="64" y="158" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="92" y="158" width="26" height="26" rx="2" fill="#eff4f7"/>
+<rect x="120" y="158" width="26" height="26" rx="2" fill="#06746b"/>
+<text x="168" y="74" text-anchor="start" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">Pairwise</text>
+<text x="168" y="99" text-anchor="start" font-family="DejaVu Sans" font-size="20" fill="#12334b" font-weight="700">ρ = 0.0</text>
+<text x="168" y="145" text-anchor="start" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">Var(mean)</text>
+<text x="168" y="171" text-anchor="start" font-family="DejaVu Sans" font-size="20" fill="#12334b" font-weight="700">0.2</text>
+<text x="313" y="25" text-anchor="start" font-family="DejaVu Sans" font-size="19" fill="#12334b" font-weight="700">Correlated</text>
+<rect x="313" y="46" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="341" y="46" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="369" y="46" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="397" y="46" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="425" y="46" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="313" y="74" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="341" y="74" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="369" y="74" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="397" y="74" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="425" y="74" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="313" y="102" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="341" y="102" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="369" y="102" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="397" y="102" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="425" y="102" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="313" y="130" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="341" y="130" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="369" y="130" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="397" y="130" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="425" y="130" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="313" y="158" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="341" y="158" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="369" y="158" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="397" y="158" width="26" height="26" rx="2" fill="#82c8bc"/>
+<rect x="425" y="158" width="26" height="26" rx="2" fill="#06746b"/>
+<text x="473" y="74" text-anchor="start" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">Pairwise</text>
+<text x="473" y="99" text-anchor="start" font-family="DejaVu Sans" font-size="20" fill="#12334b" font-weight="700">ρ = 0.5</text>
+<text x="473" y="145" text-anchor="start" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">Var(mean)</text>
+<text x="473" y="171" text-anchor="start" font-family="DejaVu Sans" font-size="20" fill="#12334b" font-weight="700">0.6</text>
+<text x="618" y="25" text-anchor="start" font-family="DejaVu Sans" font-size="19" fill="#12334b" font-weight="700">Held</text>
+<rect x="618" y="46" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="646" y="46" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="674" y="46" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="702" y="46" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="730" y="46" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="618" y="74" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="646" y="74" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="674" y="74" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="702" y="74" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="730" y="74" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="618" y="102" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="646" y="102" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="674" y="102" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="702" y="102" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="730" y="102" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="618" y="130" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="646" y="130" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="674" y="130" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="702" y="130" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="730" y="130" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="618" y="158" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="646" y="158" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="674" y="158" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="702" y="158" width="26" height="26" rx="2" fill="#06746b"/>
+<rect x="730" y="158" width="26" height="26" rx="2" fill="#06746b"/>
+<text x="778" y="74" text-anchor="start" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">Pairwise</text>
+<text x="778" y="99" text-anchor="start" font-family="DejaVu Sans" font-size="20" fill="#12334b" font-weight="700">ρ = 1.0</text>
+<text x="778" y="145" text-anchor="start" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">Var(mean)</text>
+<text x="778" y="171" text-anchor="start" font-family="DejaVu Sans" font-size="20" fill="#12334b" font-weight="700">1.0</text>
+</svg>

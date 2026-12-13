@@ -1,0 +1,223 @@
+<style>
+.wf{--ink:#12334b;--green:#06746b;--blue:#315e99;--red:#ae451e;--mist:#eef4f7;--pale:#e0f3ee;--fine:#465f72;
+  font-variant-numeric:tabular-nums;color:var(--ink);font-size:14px;line-height:1.55}
+.wf h1,.wf h2,.wf h3,.wf p{margin:0;color:inherit;font-family:inherit}
+.wf a{color:inherit;text-underline-offset:4px}
+#wf-brief{background:white;border-radius:12px;border:1px solid #dfe6e9;overflow:hidden}
+.wf-top{background:#102f45;color:#fff;padding:22px 28px 20px;position:relative}
+.wf-kicker{display:flex;justify-content:space-between;align-items:center;color:#a6e5d6;font-size:13px;font-weight:650;letter-spacing:.03em}
+.wf-top h1{font-size:clamp(23px,3vw,34px);line-height:1.3;margin:10px 0 16px;font-weight:750}
+.wf-metrics{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:12px}
+.wf-metrics b{display:block;color:#a6e5d6;font-size:27px;line-height:1.35}
+.wf-metrics div{color:#f3f7fa;font-size:14px;line-height:1.75}
+.wf-top p{color:#d4e4ee;margin-top:12px;font-size:13px}
+.wf-cols{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr)}
+.wf-box{min-width:0;padding:20px 24px}
+.wf-box+.wf-box{border-left:1px solid #dbe5e9}
+.wf h2{font-size:19px;line-height:1.4;margin-bottom:8px;letter-spacing:-.01em}
+.wf h2 small{font-size:14px;vertical-align:2px;color:var(--green);font-weight:750;margin-right:10px}
+.wf .wf-sub{font-size:13px;color:var(--fine)}
+.wf-row{display:grid;grid-template-columns:1.14fr 1.15fr 1.38fr .65fr;gap:10px;align-items:center;min-height:36px;font-size:14px;padding:0 6px}
+.wf-row.chosen{color:#075852;font-weight:700;background:var(--pale);border-radius:4px}
+.wf-row strong{text-align:right;color:var(--wf-ci)}
+.wf-row.wf-th{font-size:12px;color:var(--fine);margin-top:7px;line-height:1.4}
+.wf-th span:nth-child(3){position:relative;text-align:center}
+.wf-th span:nth-child(3) b{color:var(--red);position:absolute;left:25%;transform:translateX(-50%)}
+.wf-th span:nth-child(3) i{font-style:normal;position:absolute;left:40%;transform:translateX(-50%)}
+.wf-speed{display:grid;grid-template-columns:1fr 55px;gap:3px;align-items:center;text-align:right}
+.wf-speed i{display:block;background:var(--blue);height:9px;border-radius:0 2px 2px 0}
+.chosen .wf-speed i{background:var(--green)}
+.wf-ci{height:36px;position:relative}
+.wf-ci:before,.wf-ci:after{content:"";position:absolute;height:100%;left:25%;border-left:1.4px dashed var(--red)}
+.wf-ci:after{left:40%;border-left:1px solid #96a9b5}
+.wf-ci i,.wf-ci b{position:absolute;background:var(--wf-ci);inset-block-start:50%;transform:translateY(-50%);height:3px;z-index:1}
+.wf-ci b{height:9px;width:9px;margin-left:-4px;border-radius:50%}
+.wf-ci i:before,.wf-ci i:after{content:"";height:9px;width:2px;position:absolute;left:0;top:-3px;background:var(--wf-ci)}
+.wf-ci i:after{left:auto;right:0}
+.wf .wf-note{color:var(--fine);font-size:13px;margin-top:13px}
+.wf .wf-note b{color:var(--ink)}
+.wf-flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:17px 0}
+.wf-flow>div{border-top:3px solid var(--path);background:#f4f7f9;padding:9px 5px 11px;text-align:center;font-size:14px}
+.wf-flow b{color:var(--path);font-size:26px;line-height:1.25}
+.wf-flow small{font-size:14px}
+.wf-flow span,.wf-flow strong{display:block}
+.wf-flow strong{margin:3px 0}
+.wf-flow span{font-size:13px;color:var(--fine)}
+.wf-load{display:flex;height:23px;border-radius:3px;overflow:hidden;margin:6px 0 0;background:var(--mist)}
+.wf-load span{display:grid;place-items:center;color:white;font-size:12px;font-weight:700}
+.wf-end{background:#edf5f5;padding:17px 25px;display:grid;grid-template-columns:1fr 1.1fr;gap:26px;align-items:center}
+.wf-end p{font-size:13px;color:#294c5b}
+.wf-delta{display:flex;gap:3px;height:12px;margin:10px 0 7px;border-radius:3px;overflow:hidden}
+.wf-legend{display:flex;flex-wrap:wrap;gap:5px 13px;font-size:13px}
+.wf-legend span:before{display:inline-block;width:9px;height:9px;background:var(--c);content:"";margin-right:4px}
+.wf-nav{display:flex;gap:18px;flex-wrap:wrap;margin:15px 2px;font-size:13px;font-weight:650;color:var(--blue)}
+#wf-cases{background:white;padding:22px 24px;border:1px solid #dfe6e9;border-radius:12px;scroll-margin-top:12px}
+.wf-filters{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.wf button{cursor:pointer;color:var(--ink);font:inherit;font-size:13px;font-weight:600;background:#eff4f7;border:1px solid transparent;border-radius:5px;min-height:36px;padding:5px 12px}
+.wf button:focus-visible{outline:3px solid #1d4ed8;outline-offset:3px}
+.wf-filters button[aria-pressed=true]{background:var(--ink);color:white}
+.wf-invest{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr);gap:24px;align-items:start}
+.wf .wf-tiles{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px}
+.wf .wf-tiles button{background:#dae6ef;color:#25496c;padding:2px 0;min-height:35px;font-size:13px}
+.wf .wf-tiles button[data-key=lost]{background:var(--red);color:white}
+.wf .wf-tiles button[data-key=won]{background:var(--green);color:white}
+.wf .wf-tiles button[data-key=none]{background:#edf0f3;color:#526170}
+.wf .wf-tiles button[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink),0 0 0 4px white inset}
+.wf-read{background:#f2f6f9;padding:15px;border-radius:8px}
+.wf-step{display:flex;align-items:center;gap:6px;margin-top:10px}
+.wf-step button{background:white;border-color:#cddbe1}
+.wf-step span{font-size:13px;margin-right:auto}
+.wf-read h3{font-size:17px;margin-bottom:4px}
+.wf-tr{display:grid;grid-template-columns:1.1fr 1fr 1fr;text-align:right;font-size:14px;padding:6px 0;border-bottom:1px solid #d8e2e8}
+.wf-tr span:first-child{text-align:left;color:var(--fine)}
+.wf-read .wf-saving{font-size:15px;margin-top:10px;font-weight:700}
+.wf #wf-trials{padding-top:22px}
+@media(max-width:980px){
+ .wf-cols,.wf-invest,.wf-end{grid-template-columns:minmax(0,1fr)}
+ .wf-box+.wf-box{border-left:0;border-top:1px solid #dbe5e9}
+ .wf-end,.wf-invest{gap:14px}
+ .wf-read{grid-row:1}
+}
+@media(max-width:600px){
+ .wf-th span:nth-child(3) b{left:auto;right:75%;transform:none}
+ .wf-th span:nth-child(3) i{transform:none}
+ .wf-top h1 span{display:block;color:white;font-size:1.28em;letter-spacing:-.02em}
+ .wf-top,.wf-box,.wf-end,#wf-cases{padding:16px}
+ .wf-kicker{font-size:11.5px;letter-spacing:0}
+ .wf-metrics{grid-template-columns:1fr 1.04fr 1.12fr;gap:5px}
+ .wf-metrics div{font-size:12px}
+ .wf-metrics b{font-size:21px}
+ .wf-top h1{font-size:clamp(20px,5.15vw,26px);margin:12px 0}
+ .wf-row{gap:6px;padding:0 2px;font-size:12.5px;grid-template-columns:1.15fr 1.1fr 1.16fr .64fr}
+ .wf-speed{grid-template-columns:1fr 48px;gap:1px}
+ .wf-row.wf-th{font-size:11px}
+ .wf h2{font-size:17px}
+ .wf .wf-tiles{grid-template-columns:repeat(8,minmax(0,1fr))}
+ .wf-flow>div{font-size:13px}
+ .wf-legend{font-size:12px;gap:6px 10px}
+ .wf-read{padding:12px}
+ .wf button{font-size:12px;padding:6px 8px;min-height:38px}
+ .wf-nav{gap:14px}
+}
+@media(max-width:380px){
+ .wf-kicker{font-size:10px;letter-spacing:-.02em}
+ .wf-metrics div{font-size:11px}
+ .wf-speed i{display:none}
+ .wf-speed{display:block;text-align:left}
+ .wf-row{grid-template-columns:1.42fr .94fr 1.15fr .76fr;font-size:12px}
+ .wf-metrics b{font-size:18px}
+ .wf-flow>div{font-size:12px}
+}
+</style>
+<main class="wf">
+<section id="wf-brief">
+  <header class="wf-top">
+    <div class="wf-kicker"><span>DINO-WM　/　Push-T</span><span>RTX 5090　·　种子 1　·　96 局</span></div>
+    <h1>规划耗时中位数　<span style="white-space:nowrap">14.15 秒 → 2.24 秒</span></h1>
+    <div class="wf-metrics">
+      <div><b>6.41×</b>配对加速中位数</div>
+      <div><b>80.0%</b>累计省时</div>
+      <div><b>61 → 65</b>成功局数</div>
+    </div>
+    <p>保持模型权重不变。每轮先搜 300 条候选，重启前再试 150 条有时间相关性的动作序列。96 局全部更快，累计耗时从 1,365 秒降至 273 秒。</p>
+  </header>
+  <div class="wf-cols">
+    <section class="wf-box">
+      <h2><small>01</small>最快有 12.59×，为什么选 6.41×？</h2>
+      <p class="wf-sub">各方案与同场 Base 配对，逐局相除后取中位数。横线表示成功率差的 95% 置信区间，圆点是实测差值，单位为百分点。</p>
+      <div class="wf-row wf-th"><span>方法</span><span>配对加速</span><span><b>−3</b><i>0</i>&nbsp;</span><strong>下界</strong></div>
+      @@METHODS@@
+      <p class="wf-note">项目要求加速至少 1.5×，区间左端在 −3 虚线右侧。<b>重启前补采样仅高出门槛 0.47 个百分点。</b>两种先小批量搜索的方案只在种子 2 上通过。</p>
+    </section>
+    <section class="wf-box">
+      <h2><small>02</small>哪些局还需要完整重启？</h2>
+      <p class="wf-sub">若精调后预测代价仍超过首轮最优值的 45%，就补采样。29 局触发了这一步，其中 9 局随后返回。</p>
+      <div class="wf-flow">@@PATHS@@</div>
+      <p class="wf-sub">各组累计耗时占比 · 上方为组内整局中位耗时</p>
+      <div class="wf-load"><span style="width:50.23%;background:#06746b">50%</span><span style="width:12.72%;background:#315e99">13%</span><span style="width:37.05%;background:#ae451e">37%</span></div>
+      <p class="wf-note"><b>重启组占用 37% 的时间，只成功 2 局。</b>这组本身较难，取消重启的效果还要单独对照。</p>
+    </section>
+  </div>
+  <div class="wf-end">
+    <div>
+      <h2><small>03</small>多成功 4 局，哪些结果变了？</h2>
+      <div class="wf-delta" aria-hidden="true"><i style="flex:55;background:#315e99"></i><i style="flex:10;background:#06746b"></i><i style="flex:6;background:#ae451e"></i><i style="flex:25;background:#a5b3bf"></i></div>
+      <div class="wf-legend"><span style="--c:#315e99">都成功 55</span><span style="--c:#06746b">新增 10</span><span style="--c:#ae451e">回退 6</span><span style="--c:#a5b3bf">都失败 25</span></div>
+    </div>
+    <p>成功率差的区间包含零，不能断言成功率提高。位置误差中位数从 11.90 升至 13.06，角度误差从 2.43° 升至 2.90°。补采样版只验证了原清单的 21 条来源轨迹，还需用新轨迹复验。<br><b>基线</b>　30 轮 BF16 + SDPA。约 78.7 秒是早期 FP32 单独计时，未参与本次配对。</p>
+  </div>
+</section>
+<nav class="wf-nav"><a href="#wf-cases">逐局查得失 ↓</a><a href="#wf-trials">切换实验与种子 ↓</a><a href="#wf-history">历史对照 ↓</a></nav>
+<section id="wf-cases">
+  <h2>每局省了几秒，任务还成功吗？</h2>
+  <p class="wf-sub">原清单 · Base 对重启前补采样。格子显示原始局号，按新版用时从短到长排列。成功要求位置误差小于 20 且角度误差小于 20°。</p>
+  <div class="wf-filters" aria-label="按结局或分支筛选"></div>
+  <div class="wf-invest">
+    <div>
+      <div class="wf-tiles" aria-label="局号"></div>
+      <p class="wf-note">＋ 新增成功　− 回退　蓝灰为都成功　浅灰为都失败</p>
+    </div>
+    <aside class="wf-read">
+      <div class="wf-detail" aria-live="polite"></div>
+      <div class="wf-step"><span></span><button type="button">上一局</button><button type="button">下一局</button></div>
+    </aside>
+  </div>
+</section>
+<h2 id="wf-trials">分场查看 · 96 局直接对照</h2>
+<p class="wf-sub" style="margin-bottom:12px">按来源轨迹重采样 10,000 次。种子 2 与种子 1 来自相同的来源轨迹，不能合并为 192 个独立样本。下方切换只影响对应场次的明细。</p>
+</main>
+<script type="text/javascript">
+(() => {
+  const cases=@@CASES@@;
+  const $=sel=>document.querySelector('#wf-cases '+sel);
+  const title={won:'新增成功',lost:'回退',both:'都成功',none:'都失败'};
+  const key=r=>r.ref[3]?(r.cand[3]?'both':'lost'):(r.cand[3]?'won':'none');
+  const filters=[['all','全部',()=>true],['lost','回退',r=>key(r)==='lost'],
+    ['won','新增成功',r=>key(r)==='won'],['restart','重启',r=>r.branch===2]];
+  const path=['直接返回','补采样后返回','补采样后仍重启'];
+  const fixed=n=>n.toFixed(2);
+  const cells=$('.wf-tiles');
+  let visible=[], selected=4;
+  function select(id){
+    const row=visible.find(r=>r.id===id);
+    selected=id;
+    for(const el of cells.children) el.setAttribute('aria-pressed', Number(el.dataset.id)===id);
+    const {ref:a,cand:b}=row;
+    const line=(name,x,y)=>'<div class="wf-tr"><span>'+name+'</span><b>'+x+'</b><b>'+y+'</b></div>';
+    $('.wf-detail').innerHTML='<h3>第 '+id+' 局 · '+title[key(row)]+'</h3>'+
+      '<p class="wf-sub">轨迹 '+row.traj+'　起点 '+row.offset+'　'+path[row.branch]+'</p>'+
+      line('同局对照','Base','补采样版')+line('规划用时',fixed(a[0])+' 秒',fixed(b[0])+' 秒')+
+      line('位置误差',fixed(a[1]),fixed(b[1]))+line('角度误差',fixed(a[2])+'°',fixed(b[2])+'°')+
+      line('执行结果',a[3]?'成功':'失败',b[3]?'成功':'失败')+
+      '<div class="wf-saving">省下 '+fixed(a[0]-b[0])+' 秒　·　加速 '+fixed(a[0]/b[0])+'×</div>';
+    $('.wf-step span').textContent='所选 '+(visible.indexOf(row)+1)+' / '+visible.length;
+  }
+  function filter(what){
+    for(const el of $('.wf-filters').children) el.setAttribute('aria-pressed',el.dataset.filter===what);
+    visible=cases.filter(filters.find(f=>f[0]===what)[2]).sort((a,b)=>a.cand[0]-b.cand[0]);
+    cells.replaceChildren(...visible.map(r=>{
+      const btn=document.createElement('button');
+      btn.type='button';
+      btn.dataset.key=key(r);
+      btn.dataset.id=r.id;
+      btn.textContent=({won:'+',lost:'−'}[key(r)]||'')+r.id;
+      btn.setAttribute('aria-label','第 '+r.id+' 局，'+title[key(r)]+'，新版 '+fixed(r.cand[0])+' 秒');
+      btn.onclick=()=>select(r.id);
+      return btn;
+    }));
+    select(visible.some(r=>r.id===selected)?selected:visible[0].id);
+  }
+  for(const [what,label,predicate] of filters){
+    const btn=document.createElement('button');
+    btn.type='button';
+    btn.dataset.filter=what;
+    btn.textContent=label+' '+cases.filter(predicate).length;
+    btn.onclick=()=>filter(what);
+    $('.wf-filters').append(btn);
+  }
+  $('.wf-step').querySelectorAll('button').forEach((btn,i)=>{
+    btn.onclick=()=>select(visible[(visible.findIndex(r=>r.id===selected)+(i?1:-1)+visible.length)%visible.length].id);
+  });
+  filter('all');
+})();
+</script>

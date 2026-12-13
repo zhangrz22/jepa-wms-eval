@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="226" viewBox="0 0 900 226"><title>Wide-first policy · paths taken in the paired run with full CEM</title>
+<rect x="0" y="2" width="264" height="86" rx="7" fill="#eff4f7"/>
+<text x="132" y="28" text-anchor="middle" font-family="DejaVu Sans" font-size="19" fill="#12334b" font-weight="700">Wide search</text>
+<text x="132" y="53" text-anchor="middle" font-family="DejaVu Sans" font-size="17" fill="#465f72" font-weight="400">300 per round · top 10</text>
+<text x="132" y="76" text-anchor="middle" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">+ Adam refinement</text>
+<line x1="269" x2="313" y1="49" y2="49" stroke="#465f72" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="305" x2="313" y1="43" y2="49" stroke="#465f72" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="305" x2="313" y1="55" y2="49" stroke="#465f72" stroke-width="2.5" stroke-dasharray="none"/>
+<text x="290" y="36" text-anchor="middle" font-family="DejaVu Sans" font-size="18" fill="#12334b" font-weight="700">29</text>
+<line x1="132" x2="132" y1="88" y2="122" stroke="#06746b" stroke-width="2" stroke-dasharray="none"/>
+<circle cx="132" cy="122" r="4" fill="#06746b"/>
+<rect x="0" y="127" width="264" height="96" rx="7" fill="#e0f3ee"/>
+<text x="132" y="154" text-anchor="middle" font-family="DejaVu Sans" font-size="20" fill="#06746b" font-weight="700">67 finish here</text>
+<text x="132" y="182" text-anchor="middle" font-family="DejaVu Sans" font-size="18" fill="#12334b" font-weight="400">54 solved  /  67</text>
+<text x="132" y="207" text-anchor="middle" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="400">1.98 s median</text>
+<rect x="318" y="2" width="264" height="86" rx="7" fill="#eff4f7"/>
+<text x="450" y="28" text-anchor="middle" font-family="DejaVu Sans" font-size="19" fill="#12334b" font-weight="700">Correlated search</text>
+<text x="450" y="53" text-anchor="middle" font-family="DejaVu Sans" font-size="17" fill="#465f72" font-weight="400">150 per round · top 5</text>
+<text x="450" y="76" text-anchor="middle" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">+ Adam refinement</text>
+<line x1="587" x2="631" y1="49" y2="49" stroke="#465f72" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="623" x2="631" y1="43" y2="49" stroke="#465f72" stroke-width="2.5" stroke-dasharray="none"/>
+<line x1="623" x2="631" y1="55" y2="49" stroke="#465f72" stroke-width="2.5" stroke-dasharray="none"/>
+<text x="608" y="36" text-anchor="middle" font-family="DejaVu Sans" font-size="18" fill="#12334b" font-weight="700">20</text>
+<line x1="450" x2="450" y1="88" y2="122" stroke="#315e99" stroke-width="2" stroke-dasharray="none"/>
+<circle cx="450" cy="122" r="4" fill="#315e99"/>
+<rect x="318" y="127" width="264" height="96" rx="7" fill="#e5eef9"/>
+<text x="450" y="154" text-anchor="middle" font-family="DejaVu Sans" font-size="20" fill="#315e99" font-weight="700">9 finish here</text>
+<text x="450" y="182" text-anchor="middle" font-family="DejaVu Sans" font-size="18" fill="#12334b" font-weight="400">9 solved  /  9</text>
+<text x="450" y="207" text-anchor="middle" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="400">3.73 s median</text>
+<rect x="636" y="2" width="264" height="86" rx="7" fill="#eff4f7"/>
+<text x="768" y="28" text-anchor="middle" font-family="DejaVu Sans" font-size="19" fill="#12334b" font-weight="700">Wide restart</text>
+<text x="768" y="53" text-anchor="middle" font-family="DejaVu Sans" font-size="17" fill="#465f72" font-weight="400">5 more rounds</text>
+<text x="768" y="76" text-anchor="middle" font-family="DejaVu Sans" font-size="16" fill="#465f72" font-weight="400">+ Adam refinement</text>
+<line x1="768" x2="768" y1="88" y2="122" stroke="#ae451e" stroke-width="2" stroke-dasharray="none"/>
+<circle cx="768" cy="122" r="4" fill="#ae451e"/>
+<rect x="636" y="127" width="264" height="96" rx="7" fill="#fceee7"/>
+<text x="768" y="154" text-anchor="middle" font-family="DejaVu Sans" font-size="20" fill="#ae451e" font-weight="700">20 finish here</text>
+<text x="768" y="182" text-anchor="middle" font-family="DejaVu Sans" font-size="18" fill="#12334b" font-weight="400">2 solved  /  20</text>
+<text x="768" y="207" text-anchor="middle" font-family="DejaVu Sans" font-size="17" fill="#12334b" font-weight="400">5.09 s median</text>
+</svg>
