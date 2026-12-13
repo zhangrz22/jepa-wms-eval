@@ -1,0 +1,53 @@
+import unittest
+from types import SimpleNamespace
+
+import torch
+from tensordict import TensorDict
+
+from evals.simu_env_planning.planning.costgrad import compressed, probe, subset
+
+
+class SelectorTests(unittest.TestCase):
+    def test_one_step_visual_only(self):
+        def zero(x):
+            self.assertFalse(x.any())
+            return x
+
+        def forward(x, a, p):
+            self.assertEqual(x.shape[1], 1)
+            return x, None, None
+
+        wm = SimpleNamespace(encode_act=zero, encode_proprio=zero, forward_pred=forward, proprio_dim=2)
+        model = SimpleNamespace(model=wm, action_dim=5)
+        x = torch.zeros(1, 2, 1, 16, 16, 1)
+        x[:, 0, :, 1, 1] = 99
+        x[:, 1, :, 2, 1] = 2
+        goal = torch.zeros_like(x[:, -1:])
+        goal[..., 3, 1, :] = 3
+        p = torch.arange(256).view(1, 1, 256, 1)
+        z = TensorDict({"visual": x, "proprio": p})
+        with torch.no_grad():
+            ids = probe(model, z, goal, 2)
+        self.assertEqual(ids.tolist(), [33, 49])
+        self.assertEqual(subset(z, ids)["proprio"].flatten().tolist(), [33, 49])
+        self.assertEqual(subset(goal, ids).flatten().tolist(), [0, 3])
+
+    def test_sparse_positions_and_cleanup(self):
+        for arch in ["AdaLN", "dino_wm"]:
+            attn = SimpleNamespace()
+            pred = SimpleNamespace(cond_tokens=0, pos_embedding=torch.arange(512).reshape(1, 512, 1),
+                                   transformer=SimpleNamespace(layers=[(attn, None)]))
+            wm = SimpleNamespace(predictor=pred, pred_type=arch)
+            with self.assertRaisesRegex(RuntimeError, "abort"):
+                with compressed(wm, torch.tensor([9, 127]), 2):
+                    pos = pred.active_positions if arch == "AdaLN" else pred.active_embedding
+                    self.assertEqual(pos.flatten().tolist(), [9, 127, 265, 383])
+                    mask = pred.active_mask if arch == "AdaLN" else attn.active_mask
+                    self.assertFalse(mask[:2, 2:].any())
+                    self.assertTrue(mask[2:].all())
+                    raise RuntimeError("abort")
+            self.assertFalse(any(k.startswith("active_") for obj in (pred, attn) for k in vars(obj)))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -124,7 +124,11 @@ def main():
     parser.add_argument("--smoke", action="store_true", help="single-GPU quick_debug integration run")
     parser.add_argument("--variant", help="run one released task variant")
     parser.add_argument("--gpus", type=int, default=1)
+    parser.add_argument("--selector", choices=["full", "random", "costgrad"])
+    parser.add_argument("--tokens", type=int, default=128)
     args = parser.parse_args()
+    if args.selector and (args.dataset in ("robocasa", "franka") or not 1 <= args.tokens <= 256):
+        parser.error("Selector requires a simulated non-DROID benchmark and 1..256 tokens")
     if args.gpus < 1:
         parser.error("--gpus must be positive")
     if args.smoke and args.gpus != 1:
@@ -144,6 +148,8 @@ def main():
     if args.check:
         print(f"Local requirements found; idle GPUs: {devices}")
         return
+    if args.selector:
+        cfg["token_eval"] = dict(method=args.selector, k=256 if args.selector == "full" else args.tokens)
     if args.smoke:
         cfg["meta"]["quick_debug"] = True
     folder = Path(os.environ["JEPAWM_LOGS"]) / args.dataset / args.model / datetime.now().strftime("%Y%m%d-%H%M%S-%f")

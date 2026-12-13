@@ -137,6 +137,8 @@ class Attention(nn.Module):
         Boolean masks are dtype-agnostic and work with both float32 and bfloat16 queries.
         The mask is created once and cached, then sliced and moved to the correct device.
         """
+        if hasattr(self, "active_mask"):
+            return self.active_mask[:T, :T]
         if self._sdpa_mask is None or self._sdpa_mask_size < T:
             # Create boolean mask (True = attend, False = mask out)
             self._sdpa_mask = generate_sdpa_mask(NUM_PATCHES, NUM_FRAMES, device=device)
@@ -174,7 +176,8 @@ class Attention(nn.Module):
             # Original manual attention implementation
             dots = torch.matmul(q, k.transpose(-1, -2)) * self.scale
             # apply causal mask
-            dots = dots.masked_fill(self.bias[:, :, :T, :T] == 0, float("-inf"))
+            mask = self.active_mask[:T, :T] if hasattr(self, "active_mask") else self.bias[:, :, :T, :T]
+            dots = dots.masked_fill(mask == 0, float("-inf"))
 
             attn = self.attend(dots)
             attn = self.dropout(attn)
@@ -259,7 +262,7 @@ class ViTPredictor(nn.Module):
 
     def forward(self, x, **kwargs):  # x: (b, window_size * H/patch_size * W/patch_size, 384)
         b, n, _ = x.shape
-        x = x + self.pos_embedding[:, :n]
+        x = x + getattr(self, "active_embedding", self.pos_embedding)[:, :n]
         x = self.dropout(x)
         x = self.transformer(x)
         return x

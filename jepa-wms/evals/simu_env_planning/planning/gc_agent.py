@@ -172,6 +172,9 @@ class GC_Agent:
             obs = obs.to(self.device, non_blocking=True).unsqueeze(0)
         elif self.cfg.task_specification.obs == "rgb_state":
             obs = obs.to(self.device, non_blocking=True).unsqueeze(0)
+        if self.cfg.get("token_eval"):
+            from .costgrad import timed_plan
+            return timed_plan(self, obs, steps_left)
         z = self.model.encode(obs, act=True)
         a = self.plan(
             z,

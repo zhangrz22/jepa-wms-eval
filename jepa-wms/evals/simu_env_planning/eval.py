@@ -251,6 +251,10 @@ def main_distributed_episodes_eval(cfg: dict, model=None, dset=None, preprocesso
             if (task_idx, ep) in processed_episodes:
                 continue  # Skip duplicate dummy episodes logging
             processed_episodes.add((task_idx, ep))
+            if cfg.get("token_eval"):
+                from .planning.costgrad import record
+                record(agent, episode=int(ep), task=int(task_idx), success=float(success),
+                       seconds=episode_end_time - episode_start_time)
             ep_rewards.append(ep_reward)
             ep_successes.append(success)
             ep_expert_successes.append(expert_success)
