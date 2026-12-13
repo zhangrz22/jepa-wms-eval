@@ -151,6 +151,30 @@ def verify_repeat(first, second):
     return summary
 
 
+def compare_reach_repeats(first, second):
+    """Keep same-run pairs intact. Only compare repeats on identical rendered goals."""
+    assert len(first) == len(second) == 48
+    same, changed = [], []
+    for a, b in zip(first, second):
+        for key in ("ep_id", "ep_seed", "plan_seed", "task", "split", "manifest_sha256",
+                    "init_state_sha256", "expert_success", "expert_reward", "torch", "gpu", "model"):
+            assert a[key] == b[key], (key, a["ep_id"])
+        if a["goal_obs_sha256"] != b["goal_obs_sha256"]:
+            changed.append(dict(ep_id=a["ep_id"], first=a["goal_obs_sha256"], second=b["goal_obs_sha256"]))
+        else:
+            same.append((a, b))
+    assert same
+    left, right = zip(*same)
+    audit = dict(total=len(first), matched=len(same), different_goals=changed)
+    if changed:
+        print("Different rendered goals", first[0]["split"], [x["ep_id"] for x in changed])
+        audit["same_goal_only"] = {
+            key: {arm: {k: m[k] for k in ("ref_success", "success", "n", "ci_pp", "speedup", "verdict")}
+                  for arm, m in metrics(rows)["versus_base"].items()}
+            for key, rows in (("original", left), ("supplement", right))}
+    return verify_repeat(left, right), audit
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for option in ("primary", "ablation", "transfer", "out"):
@@ -202,7 +226,7 @@ def main():
             fresh = [r for r in runs["train185"] if not r["seen_origin"]]
             assert len(fresh) == 18
             groups["subset18"] = metrics(fresh)
-    output = dict(groups=groups, pending=pending, repeat={})
+    output = dict(groups=groups, pending=pending, repeat={}, reach_replay={})
     for experiment in ("damping", "feedback"):
         root = getattr(args, experiment)
         if not root:
@@ -212,7 +236,7 @@ def main():
             k = experiment + "/" + task
             add(k, root / task, split, model)
             if k in runs and task in runs:
-                output["repeat"][k] = verify_repeat(runs[task], runs[k])
+                output["repeat"][k], output["reach_replay"][k] = compare_reach_repeats(runs[task], runs[k])
     for split in ("dev21", *SPLITS):
         x, y = "primary/" + split, "ablation/" + split
         if x in runs and split in SPLITS:

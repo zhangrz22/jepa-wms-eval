@@ -103,6 +103,8 @@ function choose(){
 function render(){
  const k=el('bankSelect').value,g=data.groups[k],a=el('arm').value,all=g.versus_base,m=all[a];
  el('bank').textContent=[g.gpu,g.model,g.split,g.n+' 局',m.clusters+' 个抽样单位'].join('　·　');
+ const replay=data.reach_replay[k];
+ if(replay?.different_goals.length)el('bank').textContent+='。与主测的目标图像一致 '+replay.matched+'/'+replay.total+' 局。局号 '+replay.different_goals.map(x=>x.ep_id).join('、')+' 仅作同轮配对，跨轮复现时剔除。';
  el('digest').textContent='PyTorch '+g.torch+'　清单 SHA-256 '+g.manifest_sha256;
  const cards=[['成功局数',m.success+' / '+m.n,'Base '+m.ref_success+' / '+m.n],['配对加速',f(m.speedup)+'×','全批 '+f(m.batch_speedup)+'×'],['P50 规划耗时',f(m.p50)+' 秒','Base '+f(m.ref_p50)+' 秒'],['P95 规划耗时',f(m.p95)+' 秒','Base '+f(m.ref_p95)+' 秒']];
  el('cards').innerHTML=cards.map(([h,v,s])=>'<div class="card"><small>'+h+'</small><b>'+v+'</b><small>'+s+'</small></div>').join('');
