@@ -86,3 +86,5 @@ python experiments/acceptance.py --primary "$R" --ablation "$R/ablation" --trans
 ```
 
 本轮主对照使用 1 个分片，窄版消融与迁移使用 3 个分片，宽版和压力测试使用 `--workers 4`。分片决定卡内运行顺序。每条清单内的种子固定。AMD 复测使用原主对照代码和同一份输入，方法依次为 `base rescue spectral150 spectral300 quick150`，开发集分为 7 片，两份验证清单各分 8 片。对 AMD 独立产物使用汇总参数 `--amd`。
+
+AMD 另设 `base grad1 grad1024` 配对诊断。后两项均采用 `spectral300`，仅改变反向传播的损失缩放倍数。在梯度裁剪与 Adam 更新之前除回同一倍数，主搜索与重启使用相同设置。记录第一次动作梯度的范数和零元素比例，核对两路 CEM 最佳代价与精修开始时的代价。两份清单各 8 片，使用 `--grad` 汇总。该数值诊断不改变四组主评测的配置。

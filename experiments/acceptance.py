@@ -3,7 +3,7 @@ import argparse
 import csv
 import json
 from pathlib import Path
-
+from statistics import median
 
 from audit_plans import compare, load_run
 from branch_study import SPLITS, save, shortlist
@@ -15,7 +15,7 @@ CONTROLS = (("quick150", "spectral150"), ("no_adam", "adam_only"),
             ("spectral150", "spectral300"), ("quick3", "spectral300"),
             ("wide_no_adam", "wide_adam_only"), ("wide_adam_only", "wide_no_restart"),
             ("wide_no_restart", "spectral300"), ("wide_no_gate", "spectral300"),
-            ("spectral300", "taper"))
+            ("spectral300", "taper"), ("grad1", "grad1024"))
 
 
 def verdict(m):
@@ -121,6 +121,7 @@ def main():
         p.add_argument("--" + option, type=Path, required=True)
     p.add_argument("--amd", type=Path)
     p.add_argument("--wide", type=Path)
+    p.add_argument("--grad", type=Path)
     p.add_argument("--stress", type=Path)
     p.add_argument("--partial", action="store_true", help="List incomplete groups without declaring a winner")
     args = p.parse_args()
@@ -142,6 +143,18 @@ def main():
             add("amd/" + split, args.amd, split)
         if args.wide and split in SPLITS:
             add("wide/" + split, args.wide, split)
+        if args.grad and split in SPLITS:
+            key = "grad/" + split
+            add(key, args.grad, split)
+            if key in runs:
+                for r in runs[key]:
+                    a, b = [r["results"][k] for k in ("grad1", "grad1024")]
+                    assert all(a[k] == b[k] for k in ("cem_best_cost", "adam_initial_cost"))
+                    assert dict(r["specs"]["grad1"], adam_loss_scale=1024) == r["specs"]["grad1024"]
+                groups[key]["diagnostics"] = {
+                    arm: {k: median(r["results"][arm][k] for r in runs[key]) for k in
+                          ("first_grad_norm", "first_grad_zero_frac", "adam_initial_cost", "final_min_cost")}
+                    for arm in ("grad1", "grad1024")}
     add("pusht_jepa", args.transfer / "pusht_jepa", SPLITS[0], "jepa-wm")
     add("reach", args.transfer / "reach", "mw_reach_ep48")
     add("wall", args.transfer / "wall", "mw_reach_wall_ep48", "jepa-wm")

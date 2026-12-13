@@ -39,7 +39,7 @@ const f=(n,d=2)=>Number(n).toFixed(d), signed=n=>(n>0?'+':'')+f(n,1);
 const statusText={reference:'完整基线',pass:'通过',fewer_successes:'成功数下降',inconclusive:'证据不足',too_slow:'提速不足'};
 const bankNames={dev21:'开发 21 局',main96:'main 原 96 局',val96_seed1_r8:'原 5090 清单 96 局'};
 const names={pusht_jepa:'JEPA-WM · Push-T',reach:'DINO-WM · MetaWorld reach',wall:'JEPA-WM · MetaWorld reach-wall',train185:'压力测试 · 185 种初始状态',subset18:'压力测试 · 18 种新初始状态'};
-function title(k){const [a,b]=k.split('/');return names[k]||({primary:'分支对照',ablation:'消融',amd:'AMD 复测',wide:'300 条消融'}[a]+' · '+bankNames[b])}
+function title(k){const [a,b]=k.split('/');return names[k]||({primary:'分支对照',ablation:'消融',amd:'AMD 复测',wide:'300 条消融',grad:'AMD 梯度诊断'}[a]+' · '+bankNames[b])}
 function begin(){
  const keys=Object.keys(data.groups);
  if(!keys.length){el('summary').textContent='尚无已完成并通过核验的清单。';return}
