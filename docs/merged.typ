@@ -354,3 +354,38 @@ We ran a separate six-way comparison on one RTX 5090 per list. Each of six cycli
 The wide policy improves success against Rescue and full CEM. It cannot rule out a loss beyond three percentage points against either Spectrum or Reuse 12. Our stricter rule also requires the observed success count to match or exceed every reference. No tested policy meets this joint criterion.
 == How stable are the measurements?
 Compared with the three-shard ablation, Base reproduces all action hashes. The 300-wide policy has identical CEM best costs and restart indicators on every pair. Its final actions differ at the byte level in 95 episodes on A and 96 on B. Only A episode 39 changes binary outcome. The position error is 19.999937 in this run and 21.993755 in the ablation, against a strict threshold of 20. Both angle errors are under 7°. We keep each run separate and use the prespecified ablation for width selection.
+#pagebreak()
+= Does the result survive a change of starts?
+The two Push-T validation lists share source trajectories. To probe sensitivity to a different source distribution we scanned 18,685 training rollouts. Grouping by the first five physical coordinates at frame zero left only 185 distinct origins. We removed trajectory IDs in seven earlier planning manifests, picked one remaining trajectory per origin, and sampled a 31-frame window within each trajectory. All 185 starts, goals and demonstration rollouts passed an independent input check.
+#let width-tests = ((key(0),"Validation A"),(key(1),"Validation B"),("train185","Training 185"),("subset18","Subset 18"))
+#v(4pt)
+#{
+  set text(size:9.5pt)
+  let interval(v) = box(width:100%,height:13pt,{
+      let x(y) = (y + 45)/80 *100%
+      let col=if v.ci_pp.first()>0 {teal} else {blue}
+      place(left+top,dx:x(0),line(end:(0pt,13pt),stroke:ink+.6pt))
+      place(left+top,dx:x(v.ci_pp.first()),dy:6.5pt,line(length:x(v.ci_pp.last())-x(v.ci_pp.first()),stroke:col+1.6pt))
+      place(left+top,dx:x(v.delta_pp)-2.5pt,dy:4pt,circle(radius:2.5pt,stroke:none,fill:col))
+  })
+  grid(columns:(72pt,65pt,1fr,44pt,80pt),column-gutter:6pt,row-gutter:7pt,align:(left+horizon,right+horizon,left+horizon,right+horizon,right+horizon),
+    [*Source*],[*150 → 300*],[*Change in success*],[*Δ (pp)*],[*95% interval*],
+    ..width-tests.map(pair=>{
+      let a=groups.at(pair.first()).controls.find(v=>v.ref=="spectral150" and v.arm=="spectral300")
+      (pair.last(),[#a.ref_success → #a.success],interval(a),rnd(a.delta_pp),[#rnd(a.ci_pp.first()) to #rnd(a.ci_pp.last())])
+    }).flatten())
+}
+#cap[*Figure 11. Direct effect of increasing width.* Zero marks an equal success rate. Width and elite count double together. The final row selects origins absent from the archived planning manifests. It is a subset of the preceding row. The intervals reflect uncertainty within each source.]
+== Why a second reference matters
+#let stress-arms = refs + (("Colored 96","spectral96"),("No restart 150","no_restart"))
+#tab((1.45fr,.8fr,.9fr,.9fr,1fr,1.35fr),[Method],[Solved],[P50 (s)],[Paired],[Batch],[95% Δ (pp)],
+  ..stress-arms.map(c=>{
+    let a=metric("train185",arm:c.last())
+    (c.first(),str(a.success),rnd(a.p50),[#rnd(a.speedup)×],[#rnd(a.batch_speedup)×],
+     if c.last()=="base"{[–]}else{[#rnd(a.ci_pp.first()) to #rnd(a.ci_pp.last())]})
+  }).flatten())
+#cap[*Table 9. DINO-WM stress test over 185 origins.* Speedups and intervals use full CEM as the reference. The 150-wide policy is faster in all 185 pairs and clears our margin with 29 gained and 19 lost successes.]
+The wider policy gains 22 successes and loses 25 relative to the narrower one. The direct quality comparison is inconclusive. The two settings have different evidence against Base, with only the narrower one clearing the margin. Spectrum still solves 23 more episodes than the narrower planner. This gap is larger than on the validation lists.
+
+On the subset of 18 origins, full CEM and width 150 each solve 13 episodes, exchanging one win for one loss. Width 300 solves ten. Neither clears the margin on this small subset.
+#note[*Scope.* These are trajectories from the model training partition. Even a new origin for a planning study may have been seen during training. A claim about new environments requires a further test on previously unused evaluation data.]
