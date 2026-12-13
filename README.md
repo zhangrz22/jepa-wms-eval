@@ -10,7 +10,19 @@
 
 ## 合并后的 Push-T × DINO-WM 方法
 
-在原 5090 验证清单上，优先使用 `rescue`。它把单次规划中位耗时从 14.15 秒降到 2.24 秒，逐局配对加速中位数为 6.41 倍，成功数从 61/96 变为 65/96。原 `main` 的自适应频谱方法在另一份清单上达到 75/96。两份清单没有完全相同的起点，不能按这两个成功数选出总冠军。
+在 RTX 5090 的 DINO-WM × Push-T 上，四个预选融合配置中，**`spectral300`** 在两份原验证清单上均通过完整 Base 的验收门槛。按三卡分片的配对消融结果，原 5090 清单成功数从 61/96 提至 75/96，P50 从 14.10 秒降至 1.69 秒，配对加速 8.52 倍。原 main 清单从 58/96 提至 74/96，P50 从 14.09 秒降至 1.87 秒，配对加速 7.51 倍。两组峰值显存均从 3.80 GB 增至 5.05 GB。两份清单共用 21 条来源轨迹。
+
+方法在 30 个物理步上生成有色噪声，每轮搜索 300 条候选并保留 10 条精英。FP16 快速预测器负责评分，达到条件后提前切换到八起点 Adam，精修后仍未达标时再重启一次。详见[固定配置](experiments/configs/spectral300.json)、[规划器实现](experiments/hybrid_planner.py)与[四组验收、消融及重算命令](docs/ACCEPTANCE.md)。
+
+在仓库根目录准备好环境后，用以下命令做一次空卡配对复测。输出目录须为新目录。只运行候选可将末尾的 `--arms base spectral300` 改为 `--arms spectral300`。分片数不同会改变执行顺序。完整实验沿用验收文档中的方法列表。
+
+```bash
+R="$JEPAWM_LOGS/spectral300_$(date +%Y%m%d_%H%M%S)"
+mkdir -p "$R/manifests"
+CUDA_VISIBLE_DEVICES="" "$JEPAWM_PYTHON" experiments/manifests.py --out_dir "$R/manifests"
+"$JEPAWM_PYTHON" experiments/ablation_study.py "$R" --workers 1 \
+  --model dino-wm --splits val96_seed1_r8 --arms base spectral300
+```
 
 [合并记录和复测命令](docs/BRANCH_MERGE.md)说明如何用同一入口测试两个分支和融合方案。原发布配置与下方完整评测命令继续保留。历史结果分别见[有色采样与精度复评](docs/EXPERIMENTS.md)和[混合规划与按需补采样](docs/PLANNING_UPDATE.md)。
 
