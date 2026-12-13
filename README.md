@@ -36,6 +36,10 @@ cp -r "$R/manifests" "$J/"
 
 [合并记录和复测命令](docs/BRANCH_MERGE.md)说明如何用同一入口测试两个分支和融合方案。原发布配置与下方完整评测命令继续保留。历史结果分别见[有色采样与精度复评](docs/EXPERIMENTS.md)和[混合规划与按需补采样](docs/PLANNING_UPDATE.md)。
 
+## MetaWorld 到达任务的追加方案
+
+原四种配置均未通过这两组验收。追加的 [`guide_spectral`](experiments/configs/guide_spectral.json) 在 150 条版上禁用重启，用手部坐标差修正近目标平移，保留每局七次世界模型规划。DINO-WM × Reach 从 19/48 提高到 37/48，配对加速 6.20 倍。JEPA-WM × Reach-Wall 从 14/48 提高到 32/48，加速 26.14 倍。这项方案依赖到达任务的坐标约定，在观察同批任务后设计。仅在这两项任务上使用[闭环执行入口](experiments/paired_eval_mw.py)才能应用反馈。参见[同轮四组对照命令](docs/ACCEPTANCE.md#metaworld-近目标方向反馈)。
+
 ## 开发入口
 
 | 修改方向 | 实现入口 | 怎样验证 |

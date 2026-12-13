@@ -52,7 +52,7 @@
 #text(size: 13.5pt, fill: teal)[Temporally correlated proposals and refinement in frozen world models]
 #v(9pt)
 #note[
-*Abstract.* How much search can a planner remove without losing control accuracy? We combine correlated exploration, a fast predictor and multi-start Adam. On two DINO-WM Push-T lists sharing 21 source trajectories, keeping 300 candidates per round raised success from 61 to 75 and from 58 to 74 out of 96. Paired speedups were *8.52×* and *7.51×* over full BF16 CEM on an RTX 5090. With JEPA-WM on the first list, 150 candidates yielded *47.08×* and 71 successes against 61. A 185-origin stress test favored the narrower policy. None of four fixed settings passed across both models and benchmarks. In a separate Reach test, local hand feedback raised success from 19 to 37 out of 48.
+*Abstract.* How much search can a planner remove without losing control accuracy? We combine correlated exploration, a fast predictor and multi-start Adam. On two DINO-WM Push-T lists sharing 21 source trajectories, keeping 300 candidates per round raised success from 61 to 75 and from 58 to 74 out of 96. Paired speedups were *8.52×* and *7.51×* over full BF16 CEM on an RTX 5090. With JEPA-WM on the first list, 150 candidates yielded *47.08×* and 71 successes against 61. A 185-origin stress test favored the narrower policy. No fixed setting passed across both models and benchmarks. In exploratory MetaWorld runs, a local feedback controller gained 18 successes out of 48 on each task at *6.20×* and *26.14×*.
 ]
 = Which speedups survive a quality constraint?
 The planner receives a start image and a target pose shown as an image. It chooses 30 actions for pushing a T-shaped object. One mistake early in the sequence can change every subsequent contact. We measure success in the simulator after executing the entire plan.
@@ -363,7 +363,7 @@ We first attenuated translation near the target. For the colored policy without 
 Let $e$ be the target hand position minus the current one and $d_0$ the initial distance. Within half the initial distance, set $g=2 norm(e)/d_0$. With $u$ the planned translation clipped to the environment range, compare pure damping $g u$ with
 $ u' = g u + (1-g) 2e / d_0 . $
 Outside this region the plan is unchanged. The feedback term uses the shared axes of hand motion and translation commands. We keep the original gripper action. Every method still plans seven times. Timing includes the correction.
-#let completed = tasks.filter(t=>"feedback/"+t in groups)
+#let completed = tasks
 #let ctrl = (("Base","base"),("Plan only","no_restart"),("Damping","damp_spectral"),("Feedback","guide_spectral"))
 #v(4pt)
 #{
@@ -384,7 +384,9 @@ Outside this region the plan is unchanged. The feedback term uses the shared axe
      [#rnd(a.ci_pp.first()) to #rnd(a.ci_pp.last())],[#a.damped_calls/#a.calls])
   }).flatten())
 #cap[*Table 9.* All gain, loss, batch speed and interval comparisons are against the reference in Figure 11. Activations count decision times when the planner adjusted the translation.]
-The Reach controller adds 17 net successes over damping and 19 over the unmodified fast plan. The latter difference has a paired interval of +22.92 to +56.25 pp. Its aggregate time changes by less than 0.2% against either control. The effect belongs to a task-specific controller. The design was chosen after seeing earlier failures on the same tasks.
+Feedback adds 19 and 21 net successes over the fast planner alone. The paired intervals are +22.92 to +56.25 pp and +27.08 to +60.42 pp. Both aggregate times change by less than 0.2% against the fast planner alone. All 48 target images match the original run on each task.
+
+We introduced this task-specific controller after reviewing earlier failures. The result requires hand coordinates aligned with translation commands. Without a standalone position controller as an additional baseline, we cannot estimate how much of the final performance requires a world model.
 #pagebreak()
 = A transfer failure inside the optimizer
 The same program ran on MI250-series hardware with the same model assets, lists, seeds and paired protocol. Initial and target images matched the 5090 runs. In the first AMD experiment, the unmodified 300-wide policy solved 57 and 55 cases against 62 and 60 for BF16 CEM. Faster inference alone did not preserve quality.

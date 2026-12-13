@@ -83,7 +83,7 @@ function overview(){
      grid.append(b)
    }
  }
- el('winners').textContent='各组单独选最快的过线配置，'+[['pusht_dino','DINO 推块'],['pusht_jepa','JEPA 推块'],['reach','reach'],['wall','reach-wall']].map(([k,l])=>l+' '+(data.local[k].winner||'无过线配置')).join('，')+'。';
+ el('winners').textContent='仅比较四种预选配置，'+[['pusht_dino','DINO 推块'],['pusht_jepa','JEPA 推块'],['reach','reach'],['wall','reach-wall']].map(([k,l])=>l+' '+(data.local[k].winner||'无过线配置')).join('，')+'。';
  const choice=data.branch_selection;
  for(const t of ['reach','wall']){
    const k='feedback/'+t,m=data.groups[k]?.versus_base.guide_spectral;
@@ -101,6 +101,9 @@ function begin(){
  el('content').hidden=false;
  const full=data.four_groups;
  el('summary').textContent=full?(full.winner?'四组共同过线的最快配置为 '+full.winner:'四种预选配置中，无一同时通过四组。'):'阶段结果 · 仅展示已跑完并通过核验的清单。';
+ if(data.recommendations && ['reach','wall'].every(t=>data.recommendations[t].arm==='guide_spectral')){
+   el('summary').textContent='Push-T 的 DINO 用 300 条、JEPA 用 150 条。追加方向反馈后，两项到达任务也都过线。四组没有通用的固定配置。';
+ }
  if(data.pending.length)el('summary').textContent+=' 待核验 '+data.pending.length+' 组。';
  const sel=el('bankSelect');
  for(const k of keys)sel.add(new Option(title(k),k));

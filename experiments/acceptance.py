@@ -266,6 +266,18 @@ def main():
         output["four_groups"] = rank([groups[k] for k in required], COMMON)
         output["local"] = {k: rank([groups[k]], COMMON) for k in required[2:]}
         output["local"]["pusht_dino"] = rank([groups[k] for k in required[:2]], COMMON)
+        # Preserve the fixed search ranking. A later controller is an opt-in
+        # recommendation only where none of those candidates passed.
+        recommendations = {}
+        for task, decision in output["local"].items():
+            arm = decision["winner"]
+            sources = required[:2] if task == "pusht_dino" else [task]
+            follow = "feedback/" + task
+            if not arm and follow in groups and groups[follow]["versus_base"]["guide_spectral"]["verdict"] == "pass":
+                arm, sources = "guide_spectral", [follow]
+            recommendations[task] = dict(arm=arm or "base", groups=sources,
+                                         exploratory=arm == "guide_spectral")
+        output["recommendations"] = recommendations
     args.out.mkdir(parents=True, exist_ok=True)
     save(args.out / "acceptance.json", output)
     with (args.out / "summary.csv").open("w", newline="") as f:
