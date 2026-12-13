@@ -190,6 +190,14 @@ def main():
                                      row["plan_seed"], a, int(b["success"]), int(r["success"]), b["act_time_s"],
                                      r["act_time_s"], b["act_time_s"]/r["act_time_s"], r["total_candidates"],
                                      r["state_dist"], r.get("pos_diff"), r.get("angle_diff_deg"), r["action_sha256"]])
+    template = (Path(__file__).resolve().parents[1] / "docs/acceptance.html").read_text()
+    compact = {key: [[row["ep_id"], row.get("traj_id"), row.get("offset"),
+                      {a: [int(r["success"]), r["act_time_s"], r["state_dist"], r["total_candidates"]]
+                       for a, r in row["results"].items()}] for row in rows] for key, rows in runs.items()}
+    if "subset18" in groups:
+        compact["subset18"] = [s for s, r in zip(compact["train185"], runs["train185"]) if not r["seen_origin"]]
+    data = json.dumps(dict(output, episodes=compact), separators=(",", ":"), allow_nan=False)
+    (args.out / "index.html").write_text(template.replace("/*DATA*/null", data.replace("<", "\\u003c")))
     print("Audited", len(groups), "groups. Pending:", pending)
     if "four_groups" in output:
         print(json.dumps(output["four_groups"], indent=2))

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>世界模型规划 · 配对实验</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#163441;background:#f3f5f2;font:15px/1.6 "PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1100px,94%);margin:32px auto 80px}h1,h2,p{margin:0 0 10px}h1{font-size:clamp(23px,4vw,36px);letter-spacing:-.03em}h2{font-size:19px}
+section,header{padding:22px;border-radius:14px;background:white;margin-top:14px;border:1px solid #dfe5df}header{background:#113744;color:white}header p{color:#cae2e4}small,.note{font-size:13px;color:#526b74}small{display:block}
+header small{color:#8fdbca;font-weight:bold;letter-spacing:1.6px}.cards,.pair{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.pair{grid-template-columns:1fr 1fr}
+.card{background:#edf5f2;padding:12px;border-radius:9px}.card b{display:block;font-size:clamp(18px,2.4vw,26px)}select,button{appearance:auto;font:inherit;color:inherit;background:white;border:1px solid #c9d6d3;border-radius:7px;cursor:pointer;padding:7px 8px;max-width:100%}select{width:100%;margin-bottom:7px;font-size:14px}label{min-width:0;font-size:13px;font-weight:600}button:hover,button:focus-visible,select:focus-visible{outline:2px solid #129f92;outline-offset:1px}button:hover{background:#f0f9f8}
+.line{width:100%;display:grid;grid-template-columns:120px 1.15fr 1fr 98px;gap:14px;align-items:center;text-align:left;border:0;border-bottom:1px solid #e8eded;padding:11px 6px;border-radius:0;font-size:14px}.line span{min-width:0}.line.sel{background:#edf5f2}.track{display:block;background:#edf0ef;border-radius:3px;height:7px;position:relative;margin:4px 0}.track i{display:block;border-radius:3px;height:100%;background:#167f78}.track u{position:absolute;height:15px;top:-4px;border-left:2px dashed #c07148}.track em{position:absolute;border-radius:50%;width:11px;height:11px;background:#103c51;top:-2px;transform:translateX(-50%)}.result{text-align:right;font-size:13px;font-weight:600}.pass{color:#08685e}.fewer_successes{color:#a24523}.inconclusive,.too_slow{color:#93630e}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:4px}#grid button{font-size:13px;padding:4px 0;border:none}#grid button.chosen{box-shadow:inset 0 0 0 2px #112c40}.won{background:#157a70;color:white}.lost{background:#b65431;color:white}.both{background:#c9e7e1}.none{background:#ecedec}#grid button:hover{color:#143340;background:#fdf1d1}.key{display:inline-block;padding:2px 6px;border-radius:4px;font-size:12px;margin:2px}
+#detail{padding:14px;margin:12px 0 0;border-left:3px solid #24827b;background:#f4f8f6}.panel{padding:10px 0;border-bottom:1px solid #e4e9e9}.panel strong{display:inline-block;margin-right:8px}#summary{padding-top:7px;color:#ffe9ad}.mono{font-family:ui-monospace,monospace;overflow-wrap:anywhere}#bank{margin:12px 0}.meta{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
+@media(max-width:680px){main{margin-top:8px}section,header{padding:14px}.cards{grid-template-columns:1fr 1fr;gap:6px}.pair{grid-template-columns:1fr;gap:1px}.line{grid-template-columns:1fr 1fr;gap:4px 14px;padding:10px 4px;font-size:13px}.result{grid-area:1/2}.line span:nth-child(2){grid-area:2/1}.line span:nth-child(3){grid-area:2/2}.line.head{display:none}.line small{font-size:12px}#grid{grid-template-columns:repeat(7,1fr)}}
+</style>
+<main>
+<header><small>WORLD MODEL PLANNING　 /　 PUSH-T + METAWORLD</small>
+<h1>规划能快多少，哪些局会改变？</h1>
+<p>逐局配对比较冻结世界模型。先检查回放成功率，再比较规划耗时。</p>
+<div id="summary">请运行 acceptance.py 生成含数据的离线看板。</div></header>
+<div id="content" hidden>
+<section><div class="pair">
+<label>实验清单<select id="bankSelect"></select></label>
+<label>候选方法<select id="arm"></select></label></div>
+<p class="note" id="bank"></p><div class="cards" id="cards"></div>
+<p id="decision" style="margin-top:12px"></p><small id="cost"></small></section>
+<section><h2>速度与成功率</h2><p class="note">点击方法查看逐局结果。绿色条表示配对加速，右侧区间表示成功率差的 95% 区间，单位为百分点。虚线标出 −3 的门槛。</p><div id="rows"></div></section>
+<section><h2>逐局回放</h2><p class="note">按局号排列。选择方块可对比同一起点的规划耗时、终态距离和候选数。</p>
+<p id="legend"></p><div id="grid"></div><div id="detail" aria-live="polite"></div></section>
+<section id="ab"><h2>每个组件贡献多少？</h2><p class="note">箭头两边只对照同一组任务。累计节时为负表示新设置耗时更长。</p><div id="controls"></div></section>
+<section><h2>如何判断通过</h2>
+<p>成功局数至少持平，成功率差的 95% 区间下界高于 −3 个百分点，逐局加速中位数至少 1.5 倍。过线后按各清单的最小加速倍数排序。开发集与压力测试单独展示。</p>
+<p>Push-T 比较一次规划，MetaWorld 累加整局 7 次重规划。P50 和 P95 是每局规划耗时的中位数和第 95 百分位。全批加速为两组总耗时之比。推理和回放使用各组的相同种子。</p>
+<p class="note">成败差按来源轨迹或 MetaWorld 独立局抽样 10,000 次。两份 Push-T 验证清单共用 21 条轨迹。区间未校正多次比较。两个 MetaWorld 发布任务不同，分别比较各自的 Base。</p>
+<small class="mono" id="digest"></small></section></div></main>
+<script>
+const data=/*DATA*/null;
+const el=id=>document.getElementById(id);
+const f=(n,d=2)=>Number(n).toFixed(d), signed=n=>(n>0?'+':'')+f(n,1);
+const statusText={reference:'完整基线',pass:'通过',fewer_successes:'成功数下降',inconclusive:'证据不足',too_slow:'提速不足'};
+const bankNames={dev21:'开发 21 局',main96:'main 原 96 局',val96_seed1_r8:'原 5090 清单 96 局'};
+const names={pusht_jepa:'JEPA-WM · Push-T',reach:'DINO-WM · MetaWorld reach',wall:'JEPA-WM · MetaWorld reach-wall',train185:'压力测试 · 185 种初始状态',subset18:'压力测试 · 18 种新初始状态'};
+function title(k){const [a,b]=k.split('/');return names[k]||({primary:'分支对照',ablation:'消融',amd:'AMD 复测'}[a]+' · '+bankNames[b])}
+function begin(){
+ const keys=Object.keys(data.groups);
+ if(!keys.length){el('summary').textContent='尚无已完成并通过核验的清单。';return}
+ el('content').hidden=false;
+ const full=data.four_groups;
+ el('summary').textContent=full?(full.winner?'四组共同过线的最快配置为 '+full.winner:'四组尚无共同过线的配置。'):'阶段结果 · 仅展示已跑完并通过核验的清单。';
+ if(data.pending.length)el('summary').textContent+=' 待核验 '+data.pending.length+' 组。';
+ const sel=el('bankSelect');
+ for(const k of keys)sel.add(new Option(title(k),k));
+ sel.value=keys.includes('ablation/val96_seed1_r8')?'ablation/val96_seed1_r8':keys[0];
+ sel.onchange=choose;el('arm').onchange=render;choose()
+}
+function choose(){
+ const g=data.groups[el('bankSelect').value],a=el('arm'),prev=a.value||data.four_groups?.winner;
+ a.innerHTML='';for(const name of Object.keys(g.versus_base))if(name!=='base')a.add(new Option(name,name));
+ a.value=prev && g.versus_base[prev]?prev:'spectral150';if(!a.value)a.selectedIndex=0;
+ render()
+}
+function render(){
+ const k=el('bankSelect').value,g=data.groups[k],a=el('arm').value,all=g.versus_base,m=all[a];
+ el('bank').textContent=[g.gpu,g.model,g.split,g.n+' 局',m.clusters+' 个抽样单位'].join('　·　');
+ el('digest').textContent='PyTorch '+g.torch+'　清单 SHA-256 '+g.manifest_sha256;
+ const cards=[['成功局数',m.success+' / '+m.n,'Base '+m.ref_success+' / '+m.n],['配对加速',f(m.speedup)+'×','全批 '+f(m.batch_speedup)+'×'],['P50 规划耗时',f(m.p50)+' 秒','Base '+f(m.ref_p50)+' 秒'],['P95 规划耗时',f(m.p95)+' 秒','Base '+f(m.ref_p95)+' 秒']];
+ el('cards').innerHTML=cards.map(([h,v,s])=>'<div class="card"><small>'+h+'</small><b>'+v+'</b><small>'+s+'</small></div>').join('');
+ el('decision').innerHTML='<b class="'+m.verdict+'">'+statusText[m.verdict]+'</b>　成功率差 '+signed(m.delta_pp)+' 个百分点，95% 区间 ['+m.ci_pp.map(v=>f(v)).join(', ')+']。';
+ el('cost').textContent='累计规划 '+f(m.ref_sum_s,1)+' → '+f(m.sum_s,1)+' 秒，峰值显存 '+f(m.ref_peak_gb)+' → '+f(m.peak_gb)+' GB。';
+ const ms=Object.values(all).sort((a,b)=>b.speedup-a.speedup);
+ const max=Math.max(...ms.map(v=>v.speedup)), scale=Math.ceil(Math.max(5,...ms.flatMap(v=>v.ci_pp.map(Math.abs)))/5)*5;
+ const x=value=>(value/scale+1)*50;
+ const box=el('rows');box.innerHTML='<div class="line head"><b>方法</b><small>加速倍数 · 成功局数</small><small>成功率差　±'+scale+' 个百分点</small><small class="result">相对 Base</small></div>';
+ for(const v of ms){
+   const b=document.createElement('button');b.className='line'+(v.arm===a?' sel':'');b.disabled=v.arm==='base';
+   b.innerHTML='<b>'+v.arm+'</b><span>'+f(v.speedup)+'× · '+v.success+'/'+v.n+'<span class="track"><i style="width:'+100*v.speedup/max+'%"></i></span></span><span>['+v.ci_pp.map(z=>f(z,1)).join(', ')+']<span class="track"><u style="left:'+x(-3)+'%"></u><i style="margin-left:'+x(v.ci_pp[0])+'%;width:'+(x(v.ci_pp[1])-x(v.ci_pp[0]))+'%"></i><em style="left:'+x(v.delta_pp)+'%"></em></span></span><b class="result '+v.verdict+'">'+statusText[v.verdict]+'</b>';
+   b.onclick=()=>{el('arm').value=v.arm;render()};box.append(b)
+ }
+ const grid=el('grid');grid.innerHTML='';let first=null;
+ const counts={both:0,won:0,lost:0,none:0},labels={both:'都成功',won:'新增成功',lost:'丢失成功',none:'都失败'};
+ for(const [id,tr,off,r] of data.episodes[k]){
+   const l=r.base,v=r[a],key=l[0]?(v[0]?'both':'lost'):(v[0]?'won':'none');counts[key]++;
+   const b=document.createElement('button');b.className=key;b.textContent=id;b.title='第 '+id+' 局 · '+labels[key];b.setAttribute('aria-label',b.title);
+   b.onclick=()=>{grid.querySelector('.chosen')?.classList.remove('chosen');b.classList.add('chosen');el('detail').innerHTML='<strong>'+b.title+'</strong>'+(tr===null?'':'　轨迹 '+tr+' · 起点 '+off)+'<br>Base → '+a+'　'+f(l[1])+' → '+f(v[1])+' 秒　'+f(l[1]/v[1])+'×<br><small>终态距离 '+f(l[2])+' → '+f(v[2])+'　候选数 '+l[3]+' → '+v[3]+'</small>'};
+   if(!first || (key==='lost'&&!first.classList.contains('lost')))first=b;grid.append(b)
+ }
+ el('legend').innerHTML=Object.keys(labels).map(z=>'<span class="key '+z+'">'+labels[z]+' '+counts[z]+'</span>').join(' ');first.click();
+ el('ab').hidden=!g.controls.length;el('controls').innerHTML=g.controls.map(v=>'<div class="panel"><div class="meta"><strong>'+v.ref+' → '+v.arm+'</strong><span>成功 '+v.ref_success+' → '+v.success+' / '+v.n+'</span></div><small>新增 '+v.gained.length+' 局，丢失 '+v.lost.length+' 局。配对加速 '+f(v.speedup)+'×，累计节时 '+signed(v.time_saved_pct)+'%。</small></div>').join('')
+}
+if(data)begin()
+</script></html>

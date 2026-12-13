@@ -60,7 +60,7 @@ arms=(quick150 no_restart spectral150 spectral300 spectral96)
 
 MetaWorld 的 100 步包含重置时的一步零动作。控制器分 7 次执行 99 步，前六次各 15 步，最后一次 9 步。末次规划可覆盖 10 步，环境按上限截断。
 
-将主对照放在 `R`，其他实验按上面的子目录排放。以下命令使用 NumPy 从原始日志重算，输出 `acceptance.json`、`summary.csv` 和 `episodes.csv`。可用 `--partial` 预览已完成的清单。正式验收去掉该参数。
+将主对照放在 `R`，其他实验按上面的子目录排放。以下命令使用 NumPy 从原始日志重算，输出离线看板 `index.html`、`acceptance.json`、`summary.csv` 和 `episodes.csv`。可用 `--partial` 预览已完成的清单。正式验收去掉该参数。
 
 ```bash
 python experiments/acceptance.py --primary "$R" --ablation "$R/ablation" \
