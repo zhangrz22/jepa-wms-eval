@@ -603,15 +603,20 @@ def warmup_gpu(
             torch.cuda.synchronize()
 
 
-def damp_reach_actions(action, proprio, goal, initial_distance, preprocessor):
-    """Reduce translation near the observed hand goal, in physical action units."""
-    distance = float((proprio[-1, :3] - goal[-1, :3]).norm())
+def damp_reach_actions(action, proprio, goal, initial_distance, preprocessor, *, goal_feedback=False):
+    """Blend planned XYZ commands with zero or a proportional correction near a hand goal."""
+    error = goal[-1, :3] - proprio[-1, :3]
+    distance = float(error.norm())
     if initial_distance is None:
         initial_distance = distance
     gain = min(1., 2 * distance / initial_distance) if initial_distance else float(distance > 0)
     if gain < 1:
         physical = preprocessor.denormalize_actions(action.reshape(-1, 4))
         physical[:, :3] = physical[:, :3].clamp(-1, 1) * gain
+        if goal_feedback and initial_distance:
+            # The correction norm equals gain inside the damping region.
+            # No simulator state, success threshold or action scale is required.
+            physical[:, :3] += (1 - gain) * (2 * error / initial_distance)
         out = preprocessor.normalize_actions(physical)
         out[:, 3] = action.reshape(-1, 4)[:, 3]
         action = out.reshape_as(action)
@@ -695,7 +700,8 @@ def run_mw_episode_arm(
             action = agent.act(obs_prepared, steps_left=plan_steps_left)
         if damp:
             action, distance, gain = damp_reach_actions(
-                action, obs_prepared["proprio"], goal_prepared["proprio"], initial_distance, preprocessor)
+                action, obs_prepared["proprio"], goal_prepared["proprio"], initial_distance, preprocessor,
+                goal_feedback=spec.get("goal_feedback", False))
             if initial_distance is None:
                 initial_distance = distance
         torch.cuda.synchronize()

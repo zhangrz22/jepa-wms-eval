@@ -209,6 +209,7 @@ def main():
         specs["warm"] = mw.parse_spec("mw_fp16_hybrid_warm_K8_S8")
         specs["damp_spectral"] = dict(specs["no_restart"], damp_reach=True)
         specs["damp_iid"] = dict(specs["quick150"], damp_reach=True)
+        specs["guide_spectral"] = dict(specs["damp_spectral"], goal_feedback=True)
         if any(specs[k].get("planner_type") == "icem" for k in args.arms):
             parser.error("The original iCEM interventions assume 2D Push-T actions")
     specs = {tag: specs[tag] for tag in args.arms}

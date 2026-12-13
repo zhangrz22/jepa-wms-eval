@@ -52,6 +52,20 @@ class SharedSearchTest(unittest.TestCase):
             torch.testing.assert_close(x[:, :3], raw[:, :3].clamp(-1, 1)*g if g < 1 else raw[:, :3])
             self.assertTrue(torch.equal(result[:, 3::4], planned[:, 3::4]))
 
+    def test_goal_feedback_only_changes_nearby_translation(self):
+        prep = SimpleNamespace(denormalize_actions=lambda x: x.clone(), normalize_actions=lambda x: x)
+        action = torch.tensor([[.4, -.4, .2, .8]]).repeat(2, 5)
+        goal = torch.tensor([[.25, 0., 0., 1.]])
+        obs = torch.zeros_like(goal)
+        result, d, g = damp_reach_actions(action, obs, goal, 1., prep, goal_feedback=True)
+        self.assertEqual((d, g), (.25, .5))
+        torch.testing.assert_close(result, torch.tensor([[.45, -.2, .1, .8]]).repeat(2, 5))
+        far, _, _ = damp_reach_actions(action, obs, goal, .4, prep, goal_feedback=True)
+        self.assertIs(far, action)
+        stop, _, _ = damp_reach_actions(action, goal, goal, 0., prep, goal_feedback=True)
+        self.assertTrue(torch.equal(stop.reshape(-1, 4)[:, :3], torch.zeros(10, 3)))
+        self.assertTrue(torch.equal(stop[:, 3::4], action[:, 3::4]))
+
     def test_main_spectrum_and_hybrid_layout(self):
         for n in (150, 300):
             raw = torch.randn(6, n, 10, generator=torch.Generator().manual_seed(7))
