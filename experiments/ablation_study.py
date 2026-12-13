@@ -40,7 +40,8 @@ def main():
     (root / "smoke").mkdir()
     shard(root, "dev21", "smoke", 3, 21, args.arms)
     row = json.loads((root / "smoke/plans_3of21.jsonl").read_text())
-    assert row["ep_id"] == 3 and list(row["results"]) == list(args.arms)
+    assert row["ep_id"] == 3 and list(row["specs"]) == list(args.arms)
+    assert list(row["results"]) == row["order"] and set(row["results"]) == set(args.arms)
     if set(ARMS).issubset(args.arms):
         r = row["results"]
         assert not r["no_gate"]["elite_handoff"]
