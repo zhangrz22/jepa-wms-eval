@@ -281,3 +281,40 @@ We ran the released MetaWorld variants with DINO-WM on Reach and JEPA-WM on Reac
 #cap[*Table 6. Reach above, Reach-Wall below.* Each speedup uses the Base of its own block. Each lower bound uses 10,000 paired resamples of 48 independent environment seeds. A second search at width 300 runs in 314 of 336 Reach calls and 248 of 336 Reach-Wall calls.]
 == No fixed setting clears all four combinations
 We ranked the four prespecified variants by their smallest median speedup across five comparisons. DINO-WM Push-T contributes two lists. The wide policy passes three comparisons, the 150-wide policy one, and neither of the other variants passes any. Even the independent control on Reach, with 25 successes versus 19, has a lower limit of −6.25 pp. For Reach-Wall, 15 versus 14 with the wide policy gives −14.58 pp. Neither rules out a loss larger than the agreed margin.
+#pagebreak()
+= Can we narrow the search after two rounds?
+The first width comparison suggested that the planner needs broad exploration. One explanation is that the first two rounds find the right region and later rounds just refine it. We tested this by keeping 300 samples for two rounds, then drawing 150 while retaining ten elites. Fresh restarts still use 300. We also repeated the component controls on these same lists. These are exploratory experiments on DINO-WM.
+#let wide(i) = "wide/" + lists.at(i)
+#let effects = (("Coloring","quick3","spectral300"),("Adam","wide_no_adam","wide_adam_only"),("Local check","wide_adam_only","wide_no_restart"),("Restart","wide_no_restart","spectral300"),("Early handoff","wide_no_gate","spectral300"),("Narrow after two","spectral300","taper"))
+#let change(i,c) = groups.at(wide(i)).controls.find(v=>v.ref==c.at(1) and v.arm==c.last())
+#v(4pt)
+#{
+  set text(size:9.5pt)
+  let wing(v) = box(width:100%,height:11pt,{
+    let mid=43%
+    let u=2.6%
+    place(left+top,dx:mid - u*v.lost.len(),dy:2pt,rect(width:u*v.lost.len(),height:7pt,stroke:none,fill:rust))
+    place(left+top,dx:mid,dy:2pt,rect(width:u*v.gained.len(),height:7pt,stroke:none,fill:teal))
+    place(left+top,dx:mid,line(end:(0pt,11pt),stroke:ink+.6pt))
+  })
+  grid(columns:(81pt,1fr,44pt,1fr,44pt),column-gutter:6pt,row-gutter:7pt,align:(left+horizon,left+horizon,right+horizon,left+horizon,right+horizon),
+    [*Intervention*],[*A   Lost   /   Gained*],[*Counts*],[*B   Lost   /   Gained*],[*Counts*],
+    ..effects.map(c=>{
+      let a=change(0,c)
+      let b=change(1,c)
+      (c.first(),wing(a),[#a.lost.len() / #a.gained.len()],wing(b),[#b.lost.len() / #b.gained.len()])
+    }).flatten())
+}
+#cap[*Figure 9. Wide-search ablations.* Orange extends left for lost successes. Green extends right for gains. The first round minimum matched exactly in all wide versus tapered pairs. In the refinement controls, every pre-refinement CEM minimum also matched the full policy.]
+#tab((1.45fr,1fr,1fr,1fr,1fr),[Intervention],[A · solved],[A · saved],[B · solved],[B · saved],
+  ..effects.map(c=>{
+    let a=change(0,c)
+    let b=change(1,c)
+    (c.first(), [#a.ref_success → #a.success],[#rnd(a.time_saved_pct,d:1)%],[#b.ref_success → #b.success],[#rnd(b.time_saved_pct,d:1)%])
+  }).flatten())
+#cap[*Table 7.* Each change compares methods run on the same GPU within the same episode. Saved measures time across the batch. The refinement controls disable restarts. The other comparisons retain them except when explicitly testing their effect.]
+== Where narrowing fails
+Narrowing reached 10.14× and 10.16× against full CEM. On A it solved 64 cases against 75 for the wide policy. The paired change was −11.46 pp with an interval of −18.75 to −3.49 pp. On B it solved 70 against 74, with an interval of −12.12 to +3.26 pp. Only B still passed against Base. Keeping ten elites did not fully compensate for drawing half as many candidates.
+
+The tapered policy ran 38 and 44 restarts, up from 28 and 29. As a result, total savings were only 10.22% and 8.84%. The unchanged wide policy avoided some of those extra searches.
+#note[*Which components earn their cost?* Coloring improves both axes against independent sampling at equal width. Refinement and restarts cost more time but recover many successes. The local check adds only one net success on A and none on B.]

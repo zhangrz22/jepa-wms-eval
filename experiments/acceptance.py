@@ -59,6 +59,17 @@ def audit(root, split, model):
     for r in rows:
         assert r["model"] == model and r["split"] == split
         assert int(r["shard"].split("/")[1]) == n
+        if not mw:
+            results = r["results"]
+            for prefix, full in (("", "spectral150"), ("wide_", "spectral300")):
+                if full not in results:
+                    continue
+                for variant in ("no_adam", "adam_only", "no_restart"):
+                    if prefix+variant in results:
+                        for k in ("iter0_min_cost", "cem_best_cost"):
+                            assert results[prefix+variant][k] == results[full][k], (r["ep_id"], variant, k)
+            if "taper" in results and "spectral300" in results:
+                assert results["taper"]["iter0_min_cost"] == results["spectral300"]["iter0_min_cost"]
         for name, result in r["results"].items():
             spec = r["specs"][name]
             assert len(result["action_sha256"]) == 64
