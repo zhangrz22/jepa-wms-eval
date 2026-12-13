@@ -60,6 +60,8 @@ def specs_for(cfg, model):
     for arm in ("no_restart", "adam_only", "no_adam", "no_gate"):
         specs["wide_" + arm] = dict(specs[arm], cem_samples=300, cem_elites=10)
     specs["taper"] = dict(wide, cem_post_iter_start=2, cem_post_iter_samples=150)
+    for scale in (1, 1024):
+        specs[f"grad{scale}"] = dict(wide, adam_loss_scale=scale, record_gradient=True)
     return specs
 
 

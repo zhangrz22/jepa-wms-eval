@@ -122,6 +122,19 @@ class SharedSearchTest(unittest.TestCase):
         self.assertEqual(search_budget(spec, meta), sum(expected))
         self.assertEqual(meta["total_candidates"], sum(expected) + 2 * 96)
 
+    def test_loss_scale_preserves_fp32_update(self):
+        actions, gradients = [], []
+        for scale in (1, 1024):
+            spec = dict(self.specs[f"grad{scale}"], dtype="fp32", restart_plateau_ratio=0.01)
+            planner = planner_for(spec)
+            planner.unroll = lambda z, act_suffix: act_suffix
+            planner.set_objective(lambda pred, act, keepdims=False: 1 + (pred - .2).square().mean((0, 2)))
+            actions.append(planner.plan(torch.zeros(1)).actions)
+            self.assertTrue(planner.last_plan_meta["did_restart"])
+            gradients.append(planner.last_plan_meta["first_grad_norm"])
+        self.assertEqual(gradients[0], gradients[1])
+        self.assertTrue(torch.equal(*actions))
+
 
 if __name__ == "__main__":
     torch.set_num_threads(1)

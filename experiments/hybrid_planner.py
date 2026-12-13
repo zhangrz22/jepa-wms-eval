@@ -312,6 +312,9 @@ class HybridCEMAdamPlanner(CEMPlanner):
         adam_beta2 = float(cfg.get("adam_beta2", 0.99))
         adam_eps = float(cfg.get("adam_eps", 1e-8))
         adam_grad_clip = float(cfg.get("adam_grad_clip", 5.0))
+        loss_scale = float(cfg.get("adam_loss_scale", 1.0))
+        if not math.isfinite(loss_scale) or loss_scale <= 0:
+            raise ValueError("adam_loss_scale must be finite and positive")
         adam_early_stop = bool(cfg.get("adam_early_stop", False))
         adam_min_steps = int(cfg.get("adam_min_steps", 6))
         adam_rel_tol = float(cfg.get("adam_rel_tol", 0.005))
@@ -527,12 +530,19 @@ class HybridCEMAdamPlanner(CEMPlanner):
 
                     if act_opt.grad is not None:
                         act_opt.grad = None
-                    costs.sum().backward()
+                    # Preserve the unscaled objective and Adam update. Only the
+                    # backward signal travelling through the predictor is scaled.
+                    loss = costs.sum()
+                    (loss if loss_scale == 1 else loss * loss_scale).backward()
                     adam_steps_run += 1
 
                     # Vectorized per-trajectory Adam step with per-trajectory grad clip & cosine LR
                     with torch.no_grad():
                         g = act_opt.grad
+                        if loss_scale != 1:
+                            g.div_(loss_scale)
+                        if step == 0 and cfg.get("record_gradient"):
+                            first_grad = g.detach().clone()
                         if adam_grad_clip > 0.0:
                             gn = g.norm(dim=(0, 2), keepdim=True).clamp(min=1e-8)
                             g = g * (adam_grad_clip / gn).clamp(max=1.0)
@@ -732,10 +742,13 @@ class HybridCEMAdamPlanner(CEMPlanner):
                                 break
                             if r_opt.grad is not None:
                                 r_opt.grad = None
-                            r_costs.sum().backward()
+                            loss = r_costs.sum()
+                            (loss if loss_scale == 1 else loss * loss_scale).backward()
                             adam_steps_run += 1
                             with torch.no_grad():
                                 g = r_opt.grad
+                                if loss_scale != 1:
+                                    g.div_(loss_scale)
                                 if adam_grad_clip > 0.0:
                                     gn = g.norm(dim=(0, 2), keepdim=True).clamp(min=1e-8)
                                     g = g * (adam_grad_clip / gn).clamp(max=1.0)
@@ -816,6 +829,10 @@ class HybridCEMAdamPlanner(CEMPlanner):
             )
         if "cem_spectral_frames" in cfg:
             self.last_plan_meta["spectral_steps"] = plan_length * cfg["cem_spectral_frames"]
+        if cfg.get("record_gradient") and adam_steps_run:
+            self.last_plan_meta.update(first_grad_norm=float(first_grad.norm()),
+                                       first_grad_zero_frac=float((first_grad == 0).float().mean()),
+                                       adam_initial_cost=step0_min_cost)
         return PlanningResult(
             actions=a,
             losses=torch.tensor(losses).detach().unsqueeze(-1),
