@@ -44,6 +44,14 @@ def specs_for(cfg, model):
         for width, control in ((150, "quick150"), (300, "quick3")):
             specs[f"spectral{width}"] = dict(specs[control], cem_samples=width,
                                             cem_spectral_frames=int(cfg.action_ratio))
+        full = specs["spectral150"]
+        specs["spectral96"] = dict(full, cem_samples=96, cem_elites=3)
+        specs["no_gate"] = dict(full, handoff_elite_ratio=None)
+        single = specs["no_restart"] = dict(full, restart_plateau_ratio=0.0)
+        # Keep restarts off in both controls so skipping the perturbation draws
+        # cannot change a subsequent search. Compare no_adam -> adam_only -> no_restart.
+        refined = specs["adam_only"] = dict(single, smooth_check_sigma=0.0, smooth_check_k=0)
+        specs["no_adam"] = dict(refined, adam_k=0, adam_steps=0)
     return specs
 
 
