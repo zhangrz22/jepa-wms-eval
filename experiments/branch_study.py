@@ -75,12 +75,15 @@ def run_stage(root, label, split, arms, wait):
     print(label, "complete", flush=True)
 
 
-def summarize(root, split):
+def summarize(root, split, model="dino-wm"):
     out = root / split
-    rows = load_run(out, root / "manifests" / f"pusht_{split}.json", False)
-    assert len(rows) == {"dev21": 21, "train185": 185}.get(split, 96)
-    assert (out / "exit_0").read_text().strip() == "0"
-    assert all(r["split"] == split and r["model"] == "dino-wm" for r in rows)
+    mw = split.startswith("mw_")
+    manifest = split if mw else f"pusht_{split}"
+    rows = load_run(out, root / "manifests" / f"{manifest}.json", False)
+    assert len(rows) == (48 if mw else {"dev21": 21, "train185": 185}.get(split, 96))
+    for rank in range(int(rows[0]["shard"].split("/")[1])):
+        assert (out / f"exit_{rank}").read_text().strip() == "0"
+    assert all(r["split"] == split and r["model"] == model for r in rows)
     if split in ("main96", "train185"):
         filename = "inputs.jsonl" if split == "main96" else "train_inputs.jsonl"
         checked = [json.loads(line) for line in (root / filename).read_text().splitlines()]

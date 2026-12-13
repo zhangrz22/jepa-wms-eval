@@ -1,4 +1,4 @@
-"""Interleaved Push-T replay. Rotate the evaluation order within each shard."""
+"""Interleaved Push-T and MetaWorld replay. Rotate order within each shard."""
 import argparse
 import hashlib
 import itertools
@@ -6,12 +6,16 @@ import json
 import os
 from pathlib import Path
 
+import numpy as np
 import torch
 
 if __package__:
     from . import paired_eval as ev
 else:
     import paired_eval as ev
+
+
+MW_TASKS = {"mw_reach_ep48": "reach", "mw_reach_wall_ep48": "reach-wall"}
 
 
 def specs_for(cfg, model):
@@ -40,19 +44,23 @@ def specs_for(cfg, model):
     if model == "dino-wm":
         for method in ("fixed16", "reuse12", "spectrum"):
             specs[method] = dict(planner_type="icem", method=method, dtype="fp32")
-        specs["quick150"] = dict(quick3, cem_samples=150, cem_elites=5)
-        for width, control in ((150, "quick150"), (300, "quick3")):
-            specs[f"spectral{width}"] = dict(specs[control], cem_samples=width,
-                                            cem_spectral_frames=int(cfg.action_ratio))
-        full = specs["spectral150"]
-        specs["spectral96"] = dict(full, cem_samples=96, cem_elites=3)
-        specs["no_gate"] = dict(full, handoff_elite_ratio=None)
-        single = specs["no_restart"] = dict(full, restart_plateau_ratio=0.0)
-        # Keep restarts off in both controls so skipping the perturbation draws
-        # cannot change a subsequent search. Compare no_adam -> adam_only -> no_restart.
-        refined = specs["adam_only"] = dict(single, smooth_check_sigma=0.0, smooth_check_k=0)
-        specs["no_adam"] = dict(refined, adam_k=0, adam_steps=0)
+    specs["quick150"] = dict(quick3, cem_samples=150, cem_elites=5)
+    for width, control in ((150, "quick150"), (300, "quick3")):
+        specs[f"spectral{width}"] = dict(specs[control], cem_samples=width,
+                                        cem_spectral_frames=int(cfg.action_ratio))
+    full = specs["spectral150"]
+    specs["spectral96"] = dict(full, cem_samples=96, cem_elites=3)
+    specs["no_gate"] = dict(full, handoff_elite_ratio=None)
+    single = specs["no_restart"] = dict(full, restart_plateau_ratio=0.0)
+    # Keep restarts off in both controls so skipping the perturbation draws
+    # cannot change a subsequent search. Compare no_adam -> adam_only -> no_restart.
+    refined = specs["adam_only"] = dict(single, smooth_check_sigma=0.0, smooth_check_k=0)
+    specs["no_adam"] = dict(refined, adam_k=0, adam_steps=0)
     return specs
+
+
+def manifest_name(split):
+    return (split if split in MW_TASKS else f"pusht_{split}") + ".json"
 
 
 def evaluate(cfg, agent, model, bundle, ep, spec, sdpa, prep, env):
@@ -125,7 +133,7 @@ def checked_prefix(path, episodes, provenance, orders, rank):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default="dino-wm", choices=["dino-wm", "jepa-wm"])
-    parser.add_argument("--split", choices=["dev21", "val96_seed1_r8", "val96_seed2_r8", "main96", "train185"],
+    parser.add_argument("--split", choices=["dev21", "val96_seed1_r8", "val96_seed2_r8", "main96", "train185", *MW_TASKS],
                         default="dev21")
     parser.add_argument("--shard", default="0/1")
     parser.add_argument("--arms", nargs="+", default=["base", "v31", "elite"],
@@ -140,8 +148,11 @@ def main():
     if args.exclusive:
         from pusht_gpu_utils import probe
         uuid = os.environ["CUDA_VISIBLE_DEVICES"]
-        if not any(g["uuid"] == uuid and g["idle"] for g in probe()["gpus"]):
+        card = next((g for g in probe()["gpus"] if g["uuid"] == uuid and g["idle"]), None)
+        if card is None:
             raise RuntimeError("Expected one idle GPU selected by UUID")
+        if args.split in MW_TASKS:
+            os.environ["MUJOCO_EGL_DEVICE_ID"] = str(card["index"])
 
         def verify_exclusive():
             if any(r[0] == uuid and r[1] != str(os.getpid()) for r in probe()["compute_processes"]):
@@ -150,13 +161,19 @@ def main():
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     tag = args.shard.replace("/", "of")
-    manifest = Path(os.environ["JEPAWM_LOGS"]) / f"manifests/pusht_{args.split}.json"
+    manifest = Path(os.environ["JEPAWM_LOGS"]) / "manifests" / manifest_name(args.split)
     episodes = ev.slice_shard(json.loads(manifest.read_text()), args.shard)
     if args.check_first is not None:
         assert args.split == "dev21" and "elite" in args.arms
         episodes.sort(key=lambda e: e["ep_id"] != args.check_first)
         assert episodes[0]["ep_id"] == args.check_first
-    cfg, dset, prep, model, env, agent, sdpa = ev.build_runtime(args.model, torch.device("cuda:0"))
+    task = MW_TASKS.get(args.split)
+    if task:
+        import paired_eval_mw as mw
+        assert json.loads(manifest.read_text()) == mw.build_mw_manifest(task, 48, 1, 8, 6)
+        cfg, dset, prep, model, env, expert, agent, sdpa = mw.build_runtime(task, args.model, torch.device("cuda:0"))
+    else:
+        cfg, dset, prep, model, env, agent, sdpa = ev.build_runtime(args.model, torch.device("cuda:0"))
     if args.split == "train185":
         from manifests import train_dataset, train185_manifest
         train = train_dataset(prep)
@@ -168,6 +185,13 @@ def main():
         if json.loads(manifest.read_text()) != main96_manifest(dset):
             raise ValueError("main96 must match the archived main validation tasks")
     specs = specs_for(cfg, args.model)
+    if task:
+        specs["base"] = dict(mw.parse_spec("baseline_15"), dtype="bf16", use_sdpa=True)
+        if args.model == "jepa-wm":
+            specs["base"]["eval_chunk_size"] = 100
+        specs["warm"] = mw.parse_spec("mw_fp16_hybrid_warm_K8_S8")
+        if any(specs[k].get("planner_type") == "icem" for k in args.arms):
+            parser.error("The original iCEM interventions assume 2D Push-T actions")
     specs = {tag: specs[tag] for tag in args.arms}
     names = tuple(specs)
     orders = (list(itertools.permutations(names)) if len(names) <= 3 else
@@ -178,30 +202,57 @@ def main():
     filename = f"plans_{tag}.jsonl"
     prefix = checked_prefix(resume / filename, episodes, provenance, orders, rank) if resume else []
     print(f"Verified {len(prefix)} rows, {len(episodes)-len(prefix)} remaining", flush=True)
-    first = ev.prepare_pusht_episode(cfg, dset, prep, env, episodes[0])
+    def prepare(ep):
+        if task:
+            return mw.prepare_mw_episode(cfg, env, expert, agent, ep)
+        return ev.prepare_pusht_episode(cfg, dset, prep, env, ep)
+
+    first = prepare(episodes[0])
     warm = list(specs.values())
     warm.extend(s["before_restart"] for s in specs.values() if "before_restart" in s)
     if args.exclusive:
         verify_exclusive()
-    ev.warmup_gpu(cfg, agent, model, first, episodes[0], warm, sdpa)
+    if task:
+        mw.warmup_gpu(cfg, agent, model, env, first, episodes[0], warm, sdpa)
+    else:
+        ev.warmup_gpu(cfg, agent, model, first, episodes[0], warm, sdpa)
     with (out / filename).open("x") as f:
         f.writelines(prefix)
         f.flush()
         for i, ep in enumerate(episodes[len(prefix):], start=len(prefix)):
-            bundle = ev.prepare_pusht_episode(cfg, dset, prep, env, ep) if i else first
+            bundle = prepare(ep) if i else first
             order = orders[(i + rank) % len(orders)]
             results = {}
+            initial = None
             if args.exclusive:
                 verify_exclusive()
             for name in order:
-                results[name] = evaluate(cfg, agent, model, bundle, ep, specs[name], sdpa, prep, env)
+                if task:
+                    result, state = mw.run_mw_episode_arm(cfg, agent, model, prep, env, bundle, ep, specs[name], sdpa)
+                    if initial is None:
+                        initial = state
+                    np.testing.assert_array_equal(initial, state)
+                    assert [x["plan_length"] for x in result["replans"]] == [6, 6, 6, 6, 6, 5, 2]
+                    for step in result["replans"]:
+                        if name == "base":
+                            assert step["total_candidates"] == 15 * 300
+                        elif "cem_spectral_frames" in specs[name]:
+                            assert step["spectral_steps"] == step["plan_length"] * cfg.action_ratio
+                            n = specs[name]["cem_samples"] * step["cem_iters"] + 96 * (1 + step["did_restart"])
+                            assert step["total_candidates"] == n and step["total_pred_steps"] == n * step["plan_length"]
+                    results[name] = dict(result, act_time_s=result["total_act_time_s"])
+                else:
+                    results[name] = evaluate(cfg, agent, model, bundle, ep, specs[name], sdpa, prep, env)
                 if args.exclusive:
                     verify_exclusive()
             if i == 0 and args.check_first is not None:
                 print("First episode", ep["ep_id"], results["elite"], flush=True)
                 assert results["elite"]["elite_handoff"]
             row = {**ep, **provenance, "order": order, "results": results}
-            for key in ("init_obs", "goal_obs"):
+            if task:
+                row.update(init_state_sha256=hashlib.sha256(initial.tobytes()).hexdigest(),
+                           expert_success=bundle["expert_success"], expert_reward=float(bundle["expert_reward"]))
+            for key in (("goal_obs",) if task else ("init_obs", "goal_obs")):
                 image = bundle[key]["visual"]
                 row[key + "_sha256"] = hashlib.sha256(image.cpu().contiguous().numpy().tobytes()).hexdigest()
             print(json.dumps(row, allow_nan=False), file=f, flush=True)

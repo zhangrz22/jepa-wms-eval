@@ -6,6 +6,7 @@ Supports:
   --mode report   : Aggregate paired_mw_shard_*.jsonl and compute ep_id-clustered 95% bootstrap CI.
 """
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -654,6 +655,7 @@ def run_mw_episode_arm(
     any_step_success = False
     final_state_dist = float("nan")
     replan_records: List[Dict[str, Any]] = []
+    actions_hash = hashlib.sha256()
 
     while not done:
         elapsed_before = int(env.elapsed_steps())
@@ -675,7 +677,11 @@ def run_mw_episode_arm(
         act_time_s = time.perf_counter() - t0
         meta = dict(planner.last_plan_meta)
 
-        act_exec = rearrange(action.detach().cpu(), "t (f d) -> (t f) d", d=env.action_dim)
+        planned = action.detach().contiguous().cpu()
+        if not torch.isfinite(planned).all():
+            raise ValueError(f"Nonfinite action at replan {replan_idx}")
+        actions_hash.update(planned.numpy().tobytes())
+        act_exec = rearrange(planned, "t (f d) -> (t f) d", d=env.action_dim)
         if cfg.planner.repeat_actskip:
             act_exec = act_exec.repeat_interleave(agent.model.action_skip, dim=0)
         if preprocessor is not None:
@@ -719,6 +725,11 @@ def run_mw_episode_arm(
         replan_records.append(
             {
                 "replan_idx": replan_idx,
+                "replan_seed": replan_seed,
+                "spectral_steps": meta.get("spectral_steps"),
+                "cem_iters": meta.get("cem_iters"),
+                "did_restart": meta.get("did_restart", False),
+                "elite_handoff": meta.get("elite_handoff", False),
                 "elapsed_steps": elapsed_before,
                 "plan_steps_left": int(plan_steps_left),
                 "plan_length": int(plan_length),
@@ -736,6 +747,7 @@ def run_mw_episode_arm(
 
     num_replans = len(replan_records)
     arm_result = {
+        "action_sha256": actions_hash.hexdigest(),
         "success": bool(final_success),
         "any_step_success": bool(any_step_success),
         "ep_reward": float(ep_reward),

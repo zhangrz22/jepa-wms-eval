@@ -51,7 +51,7 @@ def load_run(folder, manifest, historical):
     if [r["ep_id"] for r in rows] != [e["ep_id"] for e in expected]:
         raise ValueError(f"{folder} has missing, extra or duplicate episodes")
     for row, ep in zip(rows, expected):
-        for key in ("ep_seed", "plan_seed", "traj_id", "offset", "task"):
+        for key in ("ep_seed", "plan_seed", "traj_id", "offset", "task", "seen_origin"):
             if key in ep:
                 assert row[key] == ep[key], (folder, key, row["ep_id"])
         assert row["model"] == rows[0]["model"]
@@ -95,11 +95,16 @@ def compare(rows, ref, name):
         result["median_time_saved_pct"] = float(100 * np.median(1 - t1/t0))
         result["ref_peak_gb"] = float(field(ref, "peak_vram_gb").max())
         result["identical_actions"] = int((field(ref, "action_sha256")==field(name, "action_sha256")).sum())
-        result.update(ref_pos_p50=float(np.median(field(ref, "pos_diff"))),
-                      pos_p50=float(np.median(field(name, "pos_diff"))),
-                      ref_angle_p50=float(np.median(field(ref, "angle_diff_deg"))),
-                      angle_p50=float(np.median(field(name, "angle_diff_deg"))),
-                      peak_gb=float(field(name, "peak_vram_gb").max()),
+        if "pos_diff" in rows[0]["results"][name]:
+            result.update(ref_pos_p50=float(np.median(field(ref, "pos_diff"))),
+                          pos_p50=float(np.median(field(name, "pos_diff"))),
+                          ref_angle_p50=float(np.median(field(ref, "angle_diff_deg"))),
+                          angle_p50=float(np.median(field(name, "angle_diff_deg"))))
+        else:
+            result.update(ref_state_p50=float(np.median(field(ref, "state_dist"))),
+                          state_p50=float(np.median(field(name, "state_dist"))),
+                          any_success=int(field(name, "any_step_success").sum()))
+        result.update(peak_gb=float(field(name, "peak_vram_gb").max()),
                       ref_p95=float(np.percentile(t0, 95)), ref_sum_s=float(t0.sum()), sum_s=float(t1.sum()),
                       ref_candidates=int(field(ref, "total_candidates").sum()),
                       candidates=int(field(name, "total_candidates").sum()))

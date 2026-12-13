@@ -86,6 +86,25 @@ class SharedSearchTest(unittest.TestCase):
                 self.assertEqual(result.actions.shape, (6, 10))
                 self.assertTrue(torch.isfinite(result.actions).all())
 
+    def test_transfer_specs_and_tail_lengths(self):
+        jepa = specs_for(SimpleNamespace(action_ratio=5), "jepa-wm")
+        for name in ("spectral150", "spectral300", "spectral96", "no_restart"):
+            self.assertEqual(self.specs[name], jepa[name])
+        self.assertNotIn("spectrum", jepa)
+        for horizon in (6, 5, 2):
+            spec = dict(jepa["no_restart"], dtype="fp32")
+            planner = planner_for(spec)
+            planner.action_dim = 20
+            planner.num_act_stepped = 3
+            planner.unroll = lambda z, act_suffix: act_suffix
+            planner.set_objective(lambda pred, act, keepdims=False: 1 + (pred - .2).square().mean((0, 2)))
+            result = planner.plan(torch.zeros(1), steps_left=horizon)
+            info = planner.last_plan_meta
+            self.assertEqual(result.actions.shape, (min(3, horizon), 20))
+            self.assertEqual(info["spectral_steps"], horizon * 5)
+            self.assertFalse(info["did_restart"])
+            self.assertEqual(info["total_candidates"], info["cem_iters"] * 150 + 96)
+
 
 if __name__ == "__main__":
     torch.set_num_threads(1)
