@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import torch
 from tensordict import TensorDict
 
-from compare_plans import ev, specs_for
+from compare_plans import ev, search_budget, specs_for
 from experiments.hybrid_planner import HybridCEMAdamPlanner
 from research.cem_interventions.policies import temporal_noise
 
@@ -104,6 +104,23 @@ class SharedSearchTest(unittest.TestCase):
             self.assertEqual(info["spectral_steps"], horizon * 5)
             self.assertFalse(info["did_restart"])
             self.assertEqual(info["total_candidates"], info["cem_iters"] * 150 + 96)
+
+    def test_taper_keeps_first_two_rounds_and_restarts_wide(self):
+        sizes = []
+        spec = dict(self.specs["taper"], dtype="fp32", restart_plateau_ratio=0.01)
+        planner = planner_for(spec)
+        def score(z, act_suffix):
+            sizes.append(act_suffix.shape[1])
+            return act_suffix
+        planner.unroll = score
+        planner.set_objective(lambda pred, act, keepdims=False: 1 + (pred - .2).square().mean((0, 2)))
+        planner.plan(torch.zeros(1))
+        meta = planner.last_plan_meta
+        self.assertTrue(meta["did_restart"])
+        expected = [300, 300] + [150] * (meta["cem_iters"] - 7) + [300] * 5
+        self.assertEqual([n for n in sizes if n > 8], expected)
+        self.assertEqual(search_budget(spec, meta), sum(expected))
+        self.assertEqual(meta["total_candidates"], sum(expected) + 2 * 96)
 
 
 if __name__ == "__main__":

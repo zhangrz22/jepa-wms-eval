@@ -56,11 +56,26 @@ def specs_for(cfg, model):
     # cannot change a subsequent search. Compare no_adam -> adam_only -> no_restart.
     refined = specs["adam_only"] = dict(single, smooth_check_sigma=0.0, smooth_check_k=0)
     specs["no_adam"] = dict(refined, adam_k=0, adam_steps=0)
+    wide = specs["spectral300"]
+    for arm in ("no_restart", "adam_only", "no_adam", "no_gate"):
+        specs["wide_" + arm] = dict(specs[arm], cem_samples=300, cem_elites=10)
+    specs["taper"] = dict(wide, cem_post_iter_start=2, cem_post_iter_samples=150)
     return specs
 
 
 def manifest_name(split):
     return (split if split in MW_TASKS else f"pusht_{split}") + ".json"
+
+
+def search_budget(spec, meta):
+    """CEM queries in one run, counting a fresh restart at full width."""
+    rounds = meta["cem_iters"] - meta.get("retry_cem_iters", 0)
+    expected = spec["cem_samples"] * rounds
+    if "cem_post_iter_start" in spec:
+        primary = rounds - int(meta["did_restart"]) * spec["restart_cem_iters"]
+        reduced = max(primary - spec["cem_post_iter_start"], 0)
+        expected -= reduced * (spec["cem_samples"] - spec["cem_post_iter_samples"])
+    return expected
 
 
 def evaluate(cfg, agent, model, bundle, ep, spec, sdpa, prep, env):
@@ -86,7 +101,7 @@ def evaluate(cfg, agent, model, bundle, ep, spec, sdpa, prep, env):
         assert spec.get("cem_elites", cfg.planner.num_elites) == meta["cem_elites"]
         assert spec.get("cem_correlated_block", 1) == meta["cem_correlated_block"]
         retry_iters = meta.get("retry_cem_iters", 0)
-        expected = spec["cem_samples"] * (meta["cem_iters"] - retry_iters)
+        expected = search_budget(spec, meta)
         expected += cfg.planner.num_samples * retry_iters
         passes = 1 + int(meta["did_restart"]) + int(meta.get("did_retry", False))
         expected += passes * (spec["adam_k"] + spec["smooth_check_k"])
@@ -238,7 +253,8 @@ def main():
                             assert step["total_candidates"] == 15 * 300
                         elif "cem_spectral_frames" in specs[name]:
                             assert step["spectral_steps"] == step["plan_length"] * cfg.action_ratio
-                            n = specs[name]["cem_samples"] * step["cem_iters"] + 96 * (1 + step["did_restart"])
+                            n = search_budget(specs[name], step) + (specs[name]["adam_k"] * (1 + specs[name]["adam_steps"])
+                                  + specs[name]["smooth_check_k"]) * (1 + step["did_restart"])
                             assert step["total_candidates"] == n and step["total_pred_steps"] == n * step["plan_length"]
                     results[name] = dict(result, act_time_s=result["total_act_time_s"])
                 else:

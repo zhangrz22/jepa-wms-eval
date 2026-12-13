@@ -57,6 +57,13 @@ def main():
             assert not r[name]["did_restart"]
             assert r[name]["cem_best_cost"] == r["spectral150"]["cem_best_cost"]
             assert r[name]["total_candidates"] == r[name]["cem_iters"] * 150 + (0, 88, 96)[i]
+    if "taper" in args.arms and not first.startswith("mw_"):
+        r = row["results"]
+        assert r["taper"]["iter0_min_cost"] == r["spectral300"]["iter0_min_cost"]
+        assert r["taper"]["cem_iters"] - 5 * r["taper"]["did_restart"] > 2
+        for name in ("wide_no_adam", "wide_adam_only", "wide_no_restart"):
+            if name in r:
+                assert r[name]["cem_best_cost"] == r["spectral300"]["cem_best_cost"]
     print("Smoke passed", flush=True)
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         for split in args.splits:
