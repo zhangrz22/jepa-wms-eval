@@ -7,6 +7,7 @@ import torch
 from tensordict import TensorDict
 
 from compare_plans import ev, search_budget, specs_for
+from paired_eval_mw import damp_reach_actions
 from experiments.hybrid_planner import HybridCEMAdamPlanner
 from research.cem_interventions.policies import temporal_noise
 
@@ -29,6 +30,27 @@ class SharedSearchTest(unittest.TestCase):
                 with self.subTest(model=model, arm=name):
                     config = Path(__file__).with_name("configs") / f"{name}.json"
                     self.assertEqual(ev.parse_spec(config.read_text()), specs[name])
+
+    def test_reach_damping_uses_only_hand_xyz_and_keeps_raw_gripper(self):
+        mean = torch.tensor([.1, -.2, .3, -.4])
+        std = torch.tensor([.5, .25, 1., 2.])
+        prep = SimpleNamespace(denormalize_actions=lambda x: x * std + mean,
+                               normalize_actions=lambda x: (x - mean) / std)
+        raw = torch.tensor([[2., -.5, .25, .6]]).expand(15, -1)
+        planned = prep.normalize_actions(raw).reshape(3, 20)
+        obs = torch.tensor([[.25, 0., 0., 1.]])
+        goal = torch.zeros_like(obs)
+        cold, start, gain = damp_reach_actions(planned, obs, goal, None, prep)
+        self.assertIs(cold, planned)
+        self.assertEqual((start, gain), (.25, 1.))
+        for d, g in ((.25, .5), (0., 0.), (.75, 1.)):
+            obs[0, 0] = d
+            result, distance, gain = damp_reach_actions(planned, obs, goal, 1., prep)
+            self.assertEqual((distance, gain), (d, g))
+            self.assertEqual(result.shape, planned.shape)
+            x = prep.denormalize_actions(result.reshape(-1, 4))
+            torch.testing.assert_close(x[:, :3], raw[:, :3].clamp(-1, 1)*g if g < 1 else raw[:, :3])
+            self.assertTrue(torch.equal(result[:, 3::4], planned[:, 3::4]))
 
     def test_main_spectrum_and_hybrid_layout(self):
         for n in (150, 300):

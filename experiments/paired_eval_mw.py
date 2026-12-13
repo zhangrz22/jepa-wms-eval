@@ -603,6 +603,21 @@ def warmup_gpu(
             torch.cuda.synchronize()
 
 
+def damp_reach_actions(action, proprio, goal, initial_distance, preprocessor):
+    """Reduce translation near the observed hand goal, in physical action units."""
+    distance = float((proprio[-1, :3] - goal[-1, :3]).norm())
+    if initial_distance is None:
+        initial_distance = distance
+    gain = min(1., 2 * distance / initial_distance) if initial_distance else float(distance > 0)
+    if gain < 1:
+        physical = preprocessor.denormalize_actions(action.reshape(-1, 4))
+        physical[:, :3] = physical[:, :3].clamp(-1, 1) * gain
+        out = preprocessor.normalize_actions(physical)
+        out[:, 3] = action.reshape(-1, 4)[:, 3]
+        action = out.reshape_as(action)
+    return action, distance, gain
+
+
 def run_mw_episode_arm(
     cfg,
     agent,
@@ -656,6 +671,11 @@ def run_mw_episode_arm(
     final_state_dist = float("nan")
     replan_records: List[Dict[str, Any]] = []
     actions_hash = hashlib.sha256()
+    damp = spec.get("damp_reach", False)
+    if damp and (cfg.task_specification.task not in ("mw-reach", "mw-reach-wall")
+                 or cfg.task_specification.obs != "rgb_state" or env.action_dim != 4):
+        raise ValueError("Reach damping requires XYZ + gripper actions and observed hand position")
+    initial_distance = None
 
     while not done:
         elapsed_before = int(env.elapsed_steps())
@@ -673,6 +693,11 @@ def run_mw_episode_arm(
         t0 = time.perf_counter()
         with torch.no_grad(), autocast_ctx(dtype_name):
             action = agent.act(obs_prepared, steps_left=plan_steps_left)
+        if damp:
+            action, distance, gain = damp_reach_actions(
+                action, obs_prepared["proprio"], goal_prepared["proprio"], initial_distance, preprocessor)
+            if initial_distance is None:
+                initial_distance = distance
         torch.cuda.synchronize()
         act_time_s = time.perf_counter() - t0
         meta = dict(planner.last_plan_meta)
@@ -743,6 +768,8 @@ def run_mw_episode_arm(
                 "final_std_mean": meta.get("final_std_mean"),
             }
         )
+        if damp:
+            replan_records[-1].update(hand_distance=distance, translation_gain=gain)
         replan_idx += 1
 
     num_replans = len(replan_records)
