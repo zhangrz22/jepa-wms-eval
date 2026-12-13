@@ -318,3 +318,39 @@ Narrowing reached 10.14× and 10.16× against full CEM. On A it solved 64 cases 
 
 The tapered policy ran 38 and 44 restarts, up from 28 and 29. As a result, total savings were only 10.22% and 8.84%. The unchanged wide policy avoided some of those extra searches.
 #note[*Which components earn their cost?* Coloring improves both axes against independent sampling at equal width. Refinement and restarts cost more time but recover many successes. The local check adds only one net success on A and none on B.]
+#pagebreak()
+= Can one policy replace both earlier planners?
+We ran a separate six-way comparison on one RTX 5090 per list. Each of six cyclic orders occurs 16 times. The reference set includes an adaptive-spectrum iCEM that retains elites and varies the sample count, a mixed-precision strategy that reuses scores during reranking, and a hybrid with an additional rescue search. The released full-budget Base remains the speed denominator.
+#let main(i) = "primary/" + lists.at(i)
+#let refs = (("Base","base"),("Spectrum","spectrum"),("Reuse 12","reuse12"),("Rescue","rescue"),("Colored 150","spectral150"),("Colored 300","spectral300"))
+#v(4pt)
+#{
+  set text(size:9.5pt)
+  let axis(x) = calc.log(x/.25, base:2)/8*100%
+  let dot(r) = box(width:100%,height:12pt,{
+      let c=if r.verdict=="pass"{teal}else{blue}
+      place(left+top,dx:axis(1.5),line(end:(0pt,12pt),stroke:rust+.6pt))
+      place(left+top,dx:axis(r.speed_ci.first()),dy:6pt,line(length:axis(r.speed_ci.last()) - axis(r.speed_ci.first()),stroke:c+1.6pt))
+      place(left+top,dx:axis(r.speedup) - 2.5pt,dy:3.5pt,circle(radius:2.5pt,stroke:none,fill:c))
+  })
+  grid(columns:(66pt,1fr,80pt,1fr,80pt),column-gutter:6pt,row-gutter:5pt,align:(left+horizon,left+horizon,right+horizon,left+horizon,right+horizon),
+    [*Planner*],[*A   Speed*],[*Ratio · Solved*],[*B   Speed*],[*Ratio · Solved*],
+    ..refs.map(c=>{
+      let a=metric(main(0),arm:c.last())
+      let b=metric(main(1),arm:c.last())
+      (c.first(),dot(a),[#rnd(a.speedup)× · #a.success/96],dot(b),[#rnd(b.speedup)× · #b.success/96])
+    }).flatten())
+}
+#cap[*Figure 10. Comparison under matched conditions.* Dots show median paired speedups on a logarithmic scale. Whiskers denote 95% intervals. The vertical line marks 1.5×. Green marks passage against Base on that list only. The 300-wide policy alone passes both lists.]
+== The answer depends on the reference
+#let rpair(i,r) = groups.at(main(i)).references.find(x=>x.ref==r and x.arm=="spectral300")
+#tab((1.35fr,1fr,1fr,1fr,1.15fr,1.5fr),[Reference],[Old (s)],[New (s)],[Speedup],[Solved],[95% Δ (pp)],
+  ..range(2).map(i=>refs.slice(1,4).map(c=>{
+    let a=rpair(i,c.last())
+    (if i==0 {"A · "+c.first()}else{"B · "+c.first()},rnd(a.ref_p50),rnd(a.p50),[#rnd(a.speedup)×],
+     [#a.ref_success → #a.success],[#rnd(a.ci_pp.first()) to #rnd(a.ci_pp.last())])
+  })).flatten())
+#cap[*Table 8. Direct comparison with the 300-wide policy.* Times are medians. The same candidate is faster than all three references on both lists. Compared with Spectrum it gains five cases and loses eight on A, gains eight and loses nine on B.]
+The wide policy improves success against Rescue and full CEM. It cannot rule out a loss beyond three percentage points against either Spectrum or Reuse 12. Our stricter rule also requires the observed success count to match or exceed every reference. No tested policy meets this joint criterion.
+== How stable are the measurements?
+Compared with the three-shard ablation, Base reproduces all action hashes. The 300-wide policy has identical CEM best costs and restart indicators on every pair. Its final actions differ at the byte level in 95 episodes on A and 96 on B. Only A episode 39 changes binary outcome. The position error is 19.999937 in this run and 21.993755 in the ablation, against a strict threshold of 20. Both angle errors are under 7°. We keep each run separate and use the prespecified ablation for width selection.
