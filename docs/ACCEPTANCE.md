@@ -66,3 +66,23 @@ MetaWorld 的 100 步包含重置时的一步零动作。控制器分 7 次执�
 python experiments/acceptance.py --primary "$R" --ablation "$R/ablation" \
   --transfer "$R" --out "$R/report"
 ```
+
+## 补充实验
+
+在首份 96 局消融尚未跑完时，宽版表现更好。因此补测每轮 300 条的组件贡献，并测试 `taper`。它只将首段搜索从第三轮起的候选数减到 150，始终保留 10 条精英，重启仍按每轮 300 条执行。这组属于观察结果后追加的研究，不参与四组通用方法的排名。
+
+```bash
+mkdir "$R/wide" "$R/stress"
+cp -r "$R/manifests" "$R/inputs.jsonl" "$R/wide/"
+"$P" experiments/ablation_study.py "$R/wide" --workers 4 --splits val96_seed1_r8 main96 \
+  --arms base quick3 wide_no_adam wide_adam_only wide_no_restart wide_no_gate spectral300 taper
+CUDA_VISIBLE_DEVICES="" "$P" experiments/manifests.py --train185
+cp -r "$R/manifests" "$R/stress/"
+CUDA_VISIBLE_DEVICES="" "$P" experiments/verify_main_inputs.py --train185 --out "$R/stress/train_inputs.jsonl"
+"$P" experiments/ablation_study.py "$R/stress" --workers 4 --splits train185 \
+  --arms base spectrum reuse12 rescue spectral150 spectral300 spectral96 no_restart
+python experiments/acceptance.py --primary "$R" --ablation "$R/ablation" --transfer "$R" \
+  --wide "$R/wide" --stress "$R/stress" --out "$R/report"
+```
+
+本轮主对照使用 1 个分片，窄版消融与迁移使用 3 个分片，宽版和压力测试使用 `--workers 4`。分片决定卡内运行顺序。每条清单内的种子固定。AMD 复测使用原主对照代码和同一份输入，方法依次为 `base rescue spectral150 spectral300 quick150`，开发集分为 7 片，两份验证清单各分 8 片。对 AMD 独立产物使用汇总参数 `--amd`。

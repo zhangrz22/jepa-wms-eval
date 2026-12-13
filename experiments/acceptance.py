@@ -12,7 +12,10 @@ COMMON = ("spectral96", "spectral150", "spectral300", "no_restart")
 CONTROLS = (("quick150", "spectral150"), ("no_adam", "adam_only"),
             ("adam_only", "no_restart"), ("no_restart", "spectral150"),
             ("no_gate", "spectral150"), ("spectral150", "spectral96"),
-            ("spectral150", "spectral300"))
+            ("spectral150", "spectral300"), ("quick3", "spectral300"),
+            ("wide_no_adam", "wide_adam_only"), ("wide_adam_only", "wide_no_restart"),
+            ("wide_no_restart", "spectral300"), ("wide_no_gate", "spectral300"),
+            ("spectral300", "taper"))
 
 
 def verdict(m):
@@ -77,7 +80,7 @@ def audit(root, split, model):
             elif "cem_spectral_frames" in spec:
                 assert result["spectral_steps"] == 30
                 assert result["total_pred_steps"] == 6 * result["total_candidates"]
-            if name == "no_restart":
+            if name in ("no_restart", "wide_no_restart"):
                 assert not any(v["did_restart"] for v in (result["replans"] if mw else [result]))
     return rows
 
@@ -117,6 +120,7 @@ def main():
     for option in ("primary", "ablation", "transfer", "out"):
         p.add_argument("--" + option, type=Path, required=True)
     p.add_argument("--amd", type=Path)
+    p.add_argument("--wide", type=Path)
     p.add_argument("--stress", type=Path)
     p.add_argument("--partial", action="store_true", help="List incomplete groups without declaring a winner")
     args = p.parse_args()
@@ -136,6 +140,8 @@ def main():
         add("ablation/" + split, args.ablation, split)
         if args.amd:
             add("amd/" + split, args.amd, split)
+        if args.wide and split in SPLITS:
+            add("wide/" + split, args.wide, split)
     add("pusht_jepa", args.transfer / "pusht_jepa", SPLITS[0], "jepa-wm")
     add("reach", args.transfer / "reach", "mw_reach_ep48")
     add("wall", args.transfer / "wall", "mw_reach_wall_ep48", "jepa-wm")
@@ -150,6 +156,8 @@ def main():
         x, y = "primary/" + split, "ablation/" + split
         if x in runs and y in runs:
             output["repeat"][split] = verify_repeat(runs[x], runs[y])
+        if y in runs and "wide/" + split in runs:
+            output["repeat"]["wide/" + split] = verify_repeat(runs[y], runs["wide/" + split])
     if all("primary/" + split in runs for split in SPLITS):
         by_split = {}
         for split in SPLITS:
