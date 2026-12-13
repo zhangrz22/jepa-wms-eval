@@ -15,7 +15,8 @@ CONTROLS = (("quick150", "spectral150"), ("no_adam", "adam_only"),
             ("spectral150", "spectral300"), ("quick3", "spectral300"),
             ("wide_no_adam", "wide_adam_only"), ("wide_adam_only", "wide_no_restart"),
             ("wide_no_restart", "spectral300"), ("wide_no_gate", "spectral300"),
-            ("spectral300", "taper"), ("grad1", "grad1024"))
+            ("spectral300", "taper"), ("grad1", "grad1024"),
+            ("no_restart", "damp_spectral"), ("quick150", "damp_iid"))
 
 
 def verdict(m):
@@ -67,6 +68,17 @@ def audit(root, split, model):
             if mw:
                 steps = result["replans"]
                 assert [v["plan_length"] for v in steps] == [6, 6, 6, 6, 6, 5, 2]
+                assert result["num_replans"] == len(steps) == 7
+                assert not result["success"] or result["any_step_success"]
+                if spec.get("damp_reach"):
+                    parent = {"damp_spectral": "no_restart", "damp_iid": "quick150"}[name]
+                    assert spec == dict(r["specs"][parent], damp_reach=True)
+                    initial = steps[0]["hand_distance"]
+                    for v in steps:
+                        d = v["hand_distance"]
+                        assert d >= 0
+                        expected = min(1., 2*d/initial) if initial else float(d > 0)
+                        assert v["translation_gain"] == expected
                 # The renderer consumes a zero-action frame during reset_warmup.
                 assert steps[0]["elapsed_steps"] == 1
                 assert result["total_env_steps"] == sum(v["steps_executed"] for v in steps) == 99
@@ -80,7 +92,7 @@ def audit(root, split, model):
             elif "cem_spectral_frames" in spec:
                 assert result["spectral_steps"] == 30
                 assert result["total_pred_steps"] == 6 * result["total_candidates"]
-            if name in ("no_restart", "wide_no_restart"):
+            if name in ("no_restart", "wide_no_restart", "damp_spectral"):
                 assert not any(v["did_restart"] for v in (result["replans"] if mw else [result]))
     return rows
 
@@ -93,6 +105,9 @@ def metrics(rows):
         m.update(verdict=verdict(m) if arm != "base" else "reference",
                  batch_speedup=m["ref_sum_s"] / m["sum_s"])
         versus[arm] = m
+        if rows[0]["specs"][arm].get("damp_reach"):
+            gains = [step["translation_gain"] for row in rows for step in row["results"][arm]["replans"]]
+            m.update(damped_calls=sum(g < 1 for g in gains), calls=len(gains), median_gain=median(gains))
     pairs = [compare(rows, a, b) for a, b in CONTROLS if a in names and b in names]
     return dict(n=len(rows), gpu=rows[0]["gpu"], model=rows[0]["model"], split=rows[0]["split"],
                 manifest_sha256=rows[0]["manifest_sha256"], torch=rows[0]["torch"],
@@ -103,7 +118,8 @@ def verify_repeat(first, second):
     """Check that the ablations replayed the same tasks as the main study."""
     assert len(first) == len(second)
     for a, b in zip(first, second):
-        for key in ("ep_id", "model", "manifest_sha256", "init_obs_sha256", "goal_obs_sha256",
+        start = "init_state_sha256" if a["split"].startswith("mw_") else "init_obs_sha256"
+        for key in ("ep_id", "model", "manifest_sha256", start, "goal_obs_sha256",
                     "plan_seed", "ep_seed", "gpu", "torch"):
             assert a[key] == b[key], (key, a["ep_id"])
     summary = {}
@@ -123,6 +139,7 @@ def main():
     p.add_argument("--wide", type=Path)
     p.add_argument("--grad", type=Path)
     p.add_argument("--stress", type=Path)
+    p.add_argument("--damping", type=Path)
     p.add_argument("--partial", action="store_true", help="List incomplete groups without declaring a winner")
     args = p.parse_args()
     if not __debug__:
@@ -165,6 +182,13 @@ def main():
             assert len(fresh) == 18
             groups["subset18"] = metrics(fresh)
     output = dict(groups=groups, pending=pending, repeat={})
+    if args.damping:
+        for task, split, model in (("reach", "mw_reach_ep48", "dino-wm"),
+                                   ("wall", "mw_reach_wall_ep48", "jepa-wm")):
+            k = "damping/" + task
+            add(k, args.damping / task, split, model)
+            if k in runs and task in runs:
+                output["repeat"][k] = verify_repeat(runs[task], runs[k])
     for split in ("dev21", *SPLITS):
         x, y = "primary/" + split, "ablation/" + split
         if x in runs and split in SPLITS:

@@ -88,3 +88,19 @@ python experiments/acceptance.py --primary "$R" --ablation "$R/ablation" --trans
 本轮主对照使用 1 个分片，窄版消融与迁移使用 3 个分片，宽版和压力测试使用 `--workers 4`。分片决定卡内运行顺序。每条清单内的种子固定。AMD 复测使用原主对照代码和同一份输入，方法依次为 `base rescue spectral150 spectral300 quick150`，开发集分为 7 片，两份验证清单各分 8 片。对 AMD 独立产物使用汇总参数 `--amd`。
 
 AMD 另设 `base grad1 grad1024` 配对诊断。后两项均采用 `spectral300`，仅改变反向传播的损失缩放倍数。在梯度裁剪与 Adam 更新之前除回同一倍数，主搜索与重启使用相同设置。记录第一次动作梯度的范数和零元素比例，核对两路 CEM 最佳代价与精修开始时的代价。两份清单各 8 片，使用 `--grad` 汇总。该数值诊断不改变四组主评测的配置。
+
+### MetaWorld 靠近目标时减速
+
+在 reach 已完成的前 41 局中，`no_restart` 有 37 局曾达到目标，终局仅 14 局成功。为验证过冲是否影响终局表现，增加两组配对实验。每局照常调用 7 次世界模型规划。每次取发布配置 `rgb_state` 已提供的手部三维位置，计算它与目标观测中手部位置的距离 d。距离小于初始距离的一半时，先把规划器输出的三维平移指令还原到环境单位并裁到合法区间，再乘以两倍的当前距离与初始距离之比。保持夹爪指令不变。若初始距离为零，仅在当前距离也为零时停止平移。计时覆盖该处理。控制器不读取模拟器的成功标记、奖励或专家动作。
+
+`damp_spectral` 以 `no_restart` 为对照，`damp_iid` 以 `quick150` 为对照。两者同时与重测的 Base 比较。这个改动只适用于两项到达任务，不进入原四组候选排名。以下命令使用新的输出目录。汇总时增加 `--damping "$R/damping"`。
+
+```bash
+mkdir -p "$R/damping/reach" "$R/damping/wall"
+for name in reach wall; do cp -r "$R/manifests" "$R/damping/$name/"; done
+controls=(base no_restart damp_spectral quick150 damp_iid)
+"$P" experiments/ablation_study.py "$R/damping/reach" --workers 4 --model dino-wm \
+  --splits mw_reach_ep48 --arms "${controls[@]}"
+"$P" experiments/ablation_study.py "$R/damping/wall" --workers 4 --model jepa-wm \
+  --splits mw_reach_wall_ep48 --arms "${controls[@]}"
+```
