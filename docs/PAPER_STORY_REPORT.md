@@ -1,6 +1,6 @@
 # 无需微调的冻结世界模型规划加速：严格等价算子、10-bit 反向传播精度与盆地校验混合优化
 
-> **代码基线**：`https://github.com/zhangrz22/jepa-wms-eval` · 分支 `liumq` · commit `bf33c7c`（基于未改动上游 `main` `9e09414`，独立审查 `APPROVED`）  
+> **代码基线**：`https://github.com/zhangrz22/jepa-wms-eval` · 分支 `liumq` · commit `bf33c7c`（基于未改动上游 `main` `9e09414`，独立审查 `APPROVED`）<br>
 > **复现与详细日志记录**：见 `docs/ADAPTIVE_CEM_BASELINE.md` 与 `experiments/`
 
 ---
