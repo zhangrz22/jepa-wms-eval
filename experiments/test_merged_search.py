@@ -1,4 +1,4 @@
-"""CPU regression tests for the two branches' shared Push-T entry point."""
+"""CPU regression tests for the shared Push-T and MetaWorld entry point."""
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import torch
 from tensordict import TensorDict
 
-from compare_plans import ev, search_budget, specs_for
-from paired_eval_mw import damp_reach_actions
+from compare_plans import ev, reach_controls, search_budget, specs_for
+from paired_eval_mw import damp_reach_actions, parse_spec as parse_mw_spec
 from experiments.hybrid_planner import HybridCEMAdamPlanner
 from research.cem_interventions.policies import temporal_noise
 
@@ -51,6 +51,12 @@ class SharedSearchTest(unittest.TestCase):
             x = prep.denormalize_actions(result.reshape(-1, 4))
             torch.testing.assert_close(x[:, :3], raw[:, :3].clamp(-1, 1)*g if g < 1 else raw[:, :3])
             self.assertTrue(torch.equal(result[:, 3::4], planned[:, 3::4]))
+
+    def test_published_reach_policy_matches_both_models(self):
+        config = Path(__file__).with_name("configs") / "guide_spectral.json"
+        for model in ("dino-wm", "jepa-wm"):
+            specs = specs_for(SimpleNamespace(action_ratio=5), model)
+            self.assertEqual(parse_mw_spec(config.read_text()), reach_controls(specs)["guide_spectral"])
 
     def test_goal_feedback_only_changes_nearby_translation(self):
         prep = SimpleNamespace(denormalize_actions=lambda x: x.clone(), normalize_actions=lambda x: x)

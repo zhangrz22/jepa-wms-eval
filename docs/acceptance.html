@@ -35,7 +35,10 @@ header small{color:#8fdbca;font-weight:bold;letter-spacing:1.6px}.cards,.pair{di
 <section id="overview" hidden><h2>四组任务，哪种配置能通用？</h2>
 <p class="note">每格列出相对 Base 的配对加速和成功数。绿色表示通过，点击任意配置可查逐局结果。DINO-WM 的两份 Push-T 清单须分别通过。</p>
 <div id="matrix"></div><p id="winners" style="margin-top:14px"></p>
-<p id="branches" class="note"></p></section>
+<p id="branches" class="note"></p>
+<div id="extra" hidden><h2>追加实验 · 到达任务的方向反馈</h2>
+<p class="note">靠近目标时，用手部与目标的坐标差修正平移。保留每局七次模型规划。以下结果与同轮 Base 比较，单列于四个预选配置之外。</p>
+<div class="pair" id="extraRows"></div></div></section>
 <section id="detailSection"><div class="pair">
 <label>实验清单<select id="bankSelect"></select></label>
 <label>候选方法<select id="arm"></select></label></div>
@@ -59,6 +62,9 @@ const statusText={reference:'完整基线',pass:'通过',fewer_successes:'成功
 const bankNames={dev21:'开发 21 局',main96:'main 原 96 局',val96_seed1_r8:'原 5090 清单 96 局'};
 const names={pusht_jepa:'JEPA-WM · Push-T',reach:'DINO-WM · MetaWorld reach',wall:'JEPA-WM · MetaWorld reach-wall',train185:'压力测试 · 185 种初始状态',subset18:'压力测试 · 18 种新初始状态'};
 function title(k){const [a,b]=k.split('/');if(a==='damping')return '近目标减速 · '+names[b];if(a==='feedback')return '近目标方向反馈 · '+names[b];return names[k]||({primary:'分支对照',ablation:'消融',amd:'AMD 复测',wide:'300 条消融',grad:'AMD 梯度诊断'}[a]+' · '+bankNames[b])}
+function openArm(k,a){
+ el('bankSelect').value=k;choose();el('arm').value=a;render();el('detailSection').scrollIntoView()
+}
 function overview(){
  const full=data.four_groups;
  if(!full)return;
@@ -73,12 +79,20 @@ function overview(){
      const v=g.versus_base[a], b=document.createElement('button');b.dataset.arm=a;b.className=v.verdict;
      b.innerHTML=f(v.speedup)+'×<small>'+v.success+'/'+v.n+' · '+statusText[v.verdict]+'</small>';
      b.setAttribute('aria-label',label+' '+a+' '+b.innerText);
-     b.onclick=()=>{el('bankSelect').value=k;choose();el('arm').value=a;render();el('detailSection').scrollIntoView()};
+     b.onclick=()=>openArm(k,a);
      grid.append(b)
    }
  }
  el('winners').textContent='各组单独选最快的过线配置，'+[['pusht_dino','DINO 推块'],['pusht_jepa','JEPA 推块'],['reach','reach'],['wall','reach-wall']].map(([k,l])=>l+' '+(data.local[k].winner||'无过线配置')).join('，')+'。';
  const choice=data.branch_selection;
+ for(const t of ['reach','wall']){
+   const k='feedback/'+t,m=data.groups[k]?.versus_base.guide_spectral;
+   if(!m)continue;
+   el('extra').hidden=false;
+   const b=document.createElement('button');b.style.textAlign='left';
+   b.innerHTML='<small>'+names[t]+'</small><strong class="'+m.verdict+'">'+m.ref_success+' → '+m.success+' / '+m.n+'　'+f(m.speedup)+'× · '+statusText[m.verdict]+'</strong><small>guide_spectral　查看四组对照</small>';
+   b.onclick=()=>openArm(k,'guide_spectral');el('extraRows').append(b)
+ }
  el('branches').textContent=(choice?(choice.recommendation?'两份清单相对原分支的严格选优结果为 '+choice.recommendation+'。':'与原分支三个强方法比较，尚无候选在两份清单上都能排除超过 3 个百分点的退步并保持成功数。'):'分支对照仍在核验。')+' A 为原 5090 清单，B 为原 main 清单。';
 }
 function begin(){
@@ -86,7 +100,7 @@ function begin(){
  if(!keys.length){el('summary').textContent='尚无已完成并通过核验的清单。';return}
  el('content').hidden=false;
  const full=data.four_groups;
- el('summary').textContent=full?(full.winner?'四组共同过线的最快配置为 '+full.winner:'四组尚无共同过线的配置。'):'阶段结果 · 仅展示已跑完并通过核验的清单。';
+ el('summary').textContent=full?(full.winner?'四组共同过线的最快配置为 '+full.winner:'四种预选配置中，无一同时通过四组。'):'阶段结果 · 仅展示已跑完并通过核验的清单。';
  if(data.pending.length)el('summary').textContent+=' 待核验 '+data.pending.length+' 组。';
  const sel=el('bankSelect');
  for(const k of keys)sel.add(new Option(title(k),k));

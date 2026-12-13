@@ -65,6 +65,12 @@ def specs_for(cfg, model):
     return specs
 
 
+def reach_controls(specs):
+    spectral = dict(specs["no_restart"], damp_reach=True)
+    return dict(damp_spectral=spectral, damp_iid=dict(specs["quick150"], damp_reach=True),
+                guide_spectral=dict(spectral, goal_feedback=True))
+
+
 def manifest_name(split):
     return (split if split in MW_TASKS else f"pusht_{split}") + ".json"
 
@@ -207,9 +213,7 @@ def main():
         if args.model == "jepa-wm":
             specs["base"]["eval_chunk_size"] = 100
         specs["warm"] = mw.parse_spec("mw_fp16_hybrid_warm_K8_S8")
-        specs["damp_spectral"] = dict(specs["no_restart"], damp_reach=True)
-        specs["damp_iid"] = dict(specs["quick150"], damp_reach=True)
-        specs["guide_spectral"] = dict(specs["damp_spectral"], goal_feedback=True)
+        specs.update(reach_controls(specs))
         if any(specs[k].get("planner_type") == "icem" for k in args.arms):
             parser.error("The original iCEM interventions assume 2D Push-T actions")
     specs = {tag: specs[tag] for tag in args.arms}
