@@ -1,0 +1,219 @@
+#set document(title: "When a Faster Planner Should Keep Its Search Width")
+#set page(paper: "a4", margin: (x: 22mm, top: 21mm, bottom: 21mm),
+  header: context if counter(page).get().first() > 1 {
+    set text(size: 8pt, fill: rgb("#466174"))
+    [FROZEN WORLD MODELS #h(1fr) PLANNING AND CONTROL  /  WORKING PAPER]
+  }, footer: context {
+    set text(size: 8.5pt, fill: rgb("#466174"))
+    [Research draft  ·  14 December 2026 #h(1fr) #counter(page).display("1 / 1", both: true)]
+  })
+#set text(font: "Libertinus Serif", size: 11pt, lang: "en")
+#set par(justify: true, leading: .56em)
+#set heading(numbering: "1.1")
+#let ink = rgb("#12334b")
+#let teal = rgb("#086d69")
+#let pale = rgb("#e6f3f0")
+#let rust = rgb("#aa4a27")
+#let gray = rgb("#e4ebee")
+#let blue = rgb("#395e9b")
+#show heading: it => block(above: 13pt, below: 7pt, text(fill: ink, it))
+#let cap(body) = block(above: 5pt, below: 9pt, text(size: 9.5pt, fill: ink, body))
+#let note(body) = block(fill: pale, inset: 11pt, width: 100%, body)
+#let data = json("acceptance.json")
+#let groups = data.groups
+#let metric(group, arm: "spectral300") = groups.at(group).versus_base.at(arm)
+#let lists = ("val96_seed1_r8", "main96")
+#let key(i) = "ablation/" + lists.at(i)
+#let m(i, a) = metric(key(i), arm:a)
+#let rnd(x, d:2) = str(calc.round(x, digits:d))
+#let tab(widths, ..cells) = {
+  set text(size: 9.5pt)
+  table(columns: widths, align: (col, row) => if col == 0 {left} else {right},
+    fill: (_, y) => if y == 0 {ink} else if calc.odd(y) {rgb("#f2f6f7")},
+    stroke: none, inset: (x: 4.5pt, y: 4pt),
+    ..cells.pos().enumerate().map(((i, elem)) => if i < widths.len() {text(white, weight: "bold", elem)} else {elem}))
+}
+#let bar(n, max-n, color) = box(width:100%,height:6pt,fill:gray,
+  rect(width: n / max-n * 100%, height:6pt,fill:color,stroke:none))
+#let diamond(v, lo:-32, hi:32) = box(width:100%,height:13pt,{
+  let pos(x) = (x - lo) / (hi - lo) * 100%
+  let c = if v.verdict == "pass" {teal} else {rust}
+  place(left+top, dx:pos(-3), line(end:(0pt,13pt),stroke:(paint:rust, thickness:.65pt, dash:"dashed")))
+  place(left+top, dx:pos(0), line(end:(0pt,13pt),stroke:gray+.8pt))
+  place(left+top, dx:pos(v.ci_pp.first()),dy:6.5pt,
+    line(length:pos(v.ci_pp.last())-pos(v.ci_pp.first()),stroke:c+1.6pt))
+  place(left+top, dx:pos(v.delta_pp)-2.5pt, dy:4pt, circle(radius:2.5pt,fill:c))
+})
+#let palette = ("spectral96", "spectral150", "spectral300")
+#text(size: 9pt, fill: teal, weight: "bold")[RESEARCH DRAFT   /   TEST-TIME PLANNING]
+#v(6pt)
+#text(size: 25pt, weight: "bold", fill: ink)[When a Faster Planner Should #linebreak()Keep Its Search Width]
+#v(4pt)
+#text(size: 13.5pt, fill: teal)[Temporally correlated proposals and gradient refinement in a frozen world model]
+#v(9pt)
+#note[
+*Abstract.* How much search can a planner remove without losing control accuracy? We use temporally correlated action sequences for exploration, a fast predictor for scoring, and multi-start Adam for local refinement. On two existing DINO-WM Push-T lists, keeping all 300 candidates per round raised success from 61 to 75 and from 58 to 74 out of 96. Median paired speedups were *8.52×* and *7.51×* over full BF16 CEM on an RTX 5090. Narrower searches ran faster but neither cleared our uncertainty threshold on both lists. The result is conditional on the model, task and hardware. Both lists reuse the same 21 source trajectories.
+]
+= Which speedups survive a quality constraint?
+The planner receives a start image and a target pose shown as an image. It chooses 30 actions for pushing a T-shaped object. One mistake early in the sequence can change every subsequent contact. We measure success in the simulator after executing the entire plan.
+#v(5pt)
+#{
+  set text(size:9.5pt)
+  grid(columns:(54pt, 1fr, 36pt, 44pt, 1.2fr, 66pt),column-gutter:6pt,row-gutter:5pt,align:(left+horizon,left+horizon,right+horizon,right+horizon,left+horizon,right+horizon),
+    [*List / width*],[*Paired speed*],[],[*Solved*],[*Success change (pp)*],[*95% interval*],
+    ..range(2).map(i => palette.map(a=>{
+      let v=m(i,a)
+      let w=a.slice(8)
+      (text(fill:ink,weight:"bold",if i==0 {"A   "+w} else {"B   "+w}),
+       bar(v.speedup,20,if v.verdict=="pass" {teal} else {blue}),
+       [#rnd(v.speedup)×],[#v.success/96],diamond(v),
+       [#rnd(v.ci_pp.first(),d:1) to #rnd(v.ci_pp.last(),d:1)])
+    })).flatten())
+}
+#cap[*Figure 1. Width controls the trade-off.* A is the original 5090 list, B the main branch list. Dots show percentage-point differences relative to each list’s full CEM. Whiskers give trajectory-bootstrap intervals. We require a lower endpoint above −3 pp (dashed), at least as many successes as the reference and a median speedup of at least 1.5×.]
+= Measuring planning time
+Each trial fixes the environment, goal and planning seed, rotates method order within a GPU shard, warms each method and synchronizes the device around the act call. The timer includes encoding the current observation. Target encoding, physics replay and compilation fall outside it. Each speedup is the median of within-episode time ratios.
+#tab((1.1fr,1fr,1fr,1fr,1fr,1fr),[List],[Base P50],[Ours P50],[Ours P95],[Batch gain],[Peak GB],
+  ..range(2).map(i=>{let v=metric(key(i)); (if i==0 {[A]} else {[B]}, [#rnd(v.ref_p50) s],[#rnd(v.p50) s],[#rnd(v.p95) s],[#rnd(v.batch_speedup)×],[#rnd(v.ref_peak_gb) → #rnd(v.peak_gb)])}).flatten())
+#cap[*Table 1.* Batch gain divides total times. Both lists contain 96 faster calls. The faster predictor and batched refinement increase peak allocated memory.]
+#pagebreak()
+= How temporal structure changes a search
+The reference runs 30 rounds of the cross-entropy method (CEM), each with 300 candidates and ten elites. At six model steps per plan, this requires 9,000 candidate rollouts. We keep the original action resolution, reward proxy and model weights. We change how candidates are drawn, scored and refined.
+== Exploration in physical time
+For each action coordinate we draw 30 independent standard Gaussian values. In the discrete Fourier domain we multiply frequency bin $k$ by $1 / max(1,k)$ for $k=0,...,15$. We invert the real transform and normalize by the square root of the expected output variance. This makes neighboring time steps move together. The sequence then becomes six groups of five 2D actions. Each optimizer variable remains free during refinement.
+#v(4pt)
+#{
+  let corr(t) = {
+    let c(k) = calc.cos(360deg * t * k / 30) / calc.pow(calc.max(1,k),2)
+    let energy = 1 + 1/225 + 2*range(1,15).map(k=>1/(k*k)).sum()
+    (1+c(15)+2*range(1,15).map(c).sum())/energy
+  }
+  set text(size:9pt,fill:ink)
+  let cell(x) = rect(height:10pt,width:100%,fill:color.mix((white,(1 - calc.abs(x))*100%),(if x < 0 {rust} else {teal},calc.abs(x)*100%)),stroke:none)
+  grid(columns:(87pt,1fr),row-gutter:4pt,align:left+horizon,
+    [*Independent*], grid(columns:(1fr,)*30,gutter:.6pt,..range(30).map(i=>cell(if i==10 {1} else {0}))),
+    [*Within one block*],grid(columns:(1fr,)*30,gutter:.6pt,..range(30).map(i=>cell(if i==10 {1} else if i > 10 and i < 15 {0.5} else {0}))),
+    [*Full horizon*],grid(columns:(1fr,)*30,gutter:.6pt,..range(30).map(i=>cell(corr(i - 10)))),
+    [], grid(columns:(1fr,)*6,align:center,..range(6).map(i=>[step #(i+1)])))
+}
+#cap[*Figure 2. Correlation with physical action 11 before clipping.* Teal indicates positive correlation and orange indicates negative correlation. The middle row illustrates the older block proposal. Circular filtering also couples the ends of the horizon.]
+== Scoring and handing off to Adam
+The half-precision predictor uses scaled dot-product attention, reuses first-frame keys and values at the second step, and returns the terminal representation for the final-state objective. The initial minimum defines a target at 45% of that cost. Starting at round two, both the third-best sample and the incoming mean must meet the target to trigger early refinement. The original contraction and improvement checks apply from round five. Sampling always stops by round 14.
+#v(4pt)
+#grid(columns:(1fr,1fr,1fr),gutter:7pt,
+  block(inset:8pt,fill:pale)[*1  Explore* #linebreak()300 samples per round. Fit the next distribution to the top ten.],
+  block(inset:8pt,fill:gray)[*2  Refine* #linebreak()Eight starts. Ten Adam updates. Check eight local perturbations.],
+  block(inset:8pt,fill:pale)[*3  Restart if needed* #linebreak()Above target, resample for five rounds and refine again. Keep the lower cost.])
+#cap[*Figure 3. The 300-candidate policy.* Multiple starts include the fitted mean and sampled elites at different learning rates. A local perturbation check can return the best mean-initialized plan when a sampled solution appears brittle.]
+== Where the work went
+On A and B the primary search averaged 5.21 and 5.40 rounds. There were 28 and 29 restarts. A refinement pass scores 8 × 11 plans plus eight perturbations. Including restarts, the average counts were 2,124 and 2,197 per call. These counts do not price backward passes. The synchronized timing in Table 1 includes them.
+#pagebreak()
+= What does each component buy?
+Every control in this section starts from the same observation and goal. In each list the tied-width samplers share the initial Gaussian draws. They can stop at different rounds. The contribution of a component includes any change it causes in later search.
+#let effect(i, src, dst) = groups.at(key(i)).controls.find(x=>x.ref==src and x.arm==dst)
+#let contrasts = (("Coloring", "quick150", "spectral150"), ("Adam", "no_adam", "adam_only"),
+  ("Local check", "adam_only", "no_restart"), ("Restart", "no_restart", "spectral150"),
+  ("Early handoff", "no_gate", "spectral150"), ("Width 150 → 300", "spectral150", "spectral300"))
+#let flips(v) = box(width:100%,height:13pt,{
+  let n=v.gained.len()
+  let lost=v.lost.len()
+  let x=35%
+  let unit=2.24%
+  place(left+top,dx:x,dy:3pt,rect(width:n*unit,height:7pt,fill:teal,stroke:none))
+  place(left+top,dx:x - lost*unit,dy:3pt,rect(width:lost*unit,height:7pt,fill:rust,stroke:none))
+  place(left+top,dx:x,line(end:(0pt,13pt),stroke:ink+0.65pt))
+})
+#v(6pt)
+#{
+ set text(size:10pt)
+ grid(columns:(87pt,1fr,52pt,1fr,52pt),column-gutter:6pt,row-gutter:6pt,align:(left+horizon,left+horizon,right+horizon,left+horizon,right+horizon),
+    [*Intervention*],[*A   Lost   /   Gained*],[*Net*],[*B   Lost   /   Gained*],[*Net*],
+    ..contrasts.map(c=>{
+      let a=effect(0,c.at(1),c.at(2))
+      let b=effect(1,c.at(1),c.at(2))
+      (text(fill:ink,c.first()),flips(a),[#a.ref_success → #a.success],flips(b),[#b.ref_success → #b.success])
+    }).flatten())
+}
+#cap[*Figure 4. Changes in executed success out of 96.* Each row compares two configurations. Orange bars count lost successes, green bars count gains. All rows except the last use 150 candidates per round. Each contrast has its own reference.]
+== The strongest effects
+At width 150, replacing independent noise with full-horizon temporal filtering raised success by 13 and 16 episodes. Keeping the elite fraction fixed while doubling width added a further 13 on each list. This change doubled the number of elites from five to ten. The experiment cannot attribute the gain to width alone.
+#tab((1.5fr,1fr,1fr,1fr,1fr),[Component],[A · P50 ratio],[A · time saved],[B · P50 ratio],[B · time saved],
+  ..contrasts.map(c=>{
+    let a=effect(0,c.at(1),c.at(2))
+    let b=effect(1,c.at(1),c.at(2))
+    (c.first(), [#rnd(a.speedup)×],[#rnd(a.time_saved_pct,d:1)%],[#rnd(b.speedup)×],[#rnd(b.time_saved_pct,d:1)%])
+  }).flatten())
+#cap[*Table 2.* The ratio is the median of paired speedups. Time saved is the percentage reduction in summed call times. Negative values indicate additional time.]
+== Refinement, early exit and restarts
+The gradient-free control returns the best CEM sample. Adding Adam solves 11 and 14 extra episodes before any perturbation checks. Enabling the local check then loses two net successes on A and one on B. All three of these controls disable restarts to avoid confounding later random draws.
+
+Restarts recover seven and six episodes with no new losses in these two comparisons. Their cost is easy to miss. Median paired speedup is nearly unchanged, yet cumulative planning time increases by 32% and 36%. Early handoff saves only 5% and 4% in aggregate against the original stopping rule.
+#note[*Interpretation.* Low latency on a typical call and a low cost for the full workload are different objectives. At this width, disabling retries improves the latter but loses recoverable episodes.]
+#pagebreak()
+= What changes after physical execution?
+For Push-T we require a terminal position error below 20 and an angular error below 20°. The position metric combines the 2D coordinates of both the pusher and the object. Evaluating the chosen plan in the simulator can reverse the ordering implied by prediction error.
+#let switches(r) = {
+  let lost=r.lost.len()
+  let gained=r.gained.len()
+  let both=r.ref_success - lost
+  let cells=((both,blue),(gained,teal),(lost,rust),(r.n - both - gained - lost,gray))
+  grid(columns:(1fr,)*16,gutter:1.6pt,..cells.map(s=>range(s.first()).map(_=>rect(width:100%,height:10pt,stroke:none,fill:s.last()))).flatten())
+  v(4pt)
+}
+#let tile(i) = {
+  let r=metric(key(i))
+  text(fill:ink,weight:"bold",if i==0 {"A     61 → 75 successes"} else {"B     58 → 74 successes"})
+  v(4pt)
+  switches(r)
+  text(size:9.5pt)[#(r.ref_success - r.lost.len()) shared · #r.gained.len() gained · #r.lost.len() lost · #(r.n - r.ref_success - r.gained.len()) failed twice]
+}
+#v(5pt)
+#grid(columns:(1fr,1fr),gutter:16pt, tile(0),tile(1))
+#cap[*Figure 5. All 96 outcomes per list, grouped by outcome.* Blue indicates a shared success, green a newly solved case, orange a lost one and gray a shared failure. Each tile represents one paired episode. Cells are sorted by outcome within each list.]
+== Failures have physical scale
+Every lost success on A crosses the position threshold. The five angular errors remain below 20°. On B, two of three losses also cross the angular threshold. A more confident prediction should only trigger a handoff if it leads to a good executed action.
+#tab((.85fr,.9fr,1.35fr,1.35fr,1.3fr),[List · ID],[Outcome],[Position error],[Angle error],[Time (s)],
+[A · 2],[Gain],[83.82 → 9.41],[0.62° → 0.54°],[14.22 → 1.63],
+[A · 4],[Loss],[16.02 → 77.07],[9.35° → 13.05°],[13.92 → 3.18],
+[B · 3],[Gain],[148.70 → 5.07],[0.74° → 0.08°],[13.93 → 1.90],
+[B · 74],[Loss],[10.00 → 110.39],[1.05° → 131.23°],[14.09 → 1.66])
+#cap[*Table 3. A pair of examples per list.* The first gain by episode ID and the loss with the largest position error illustrate the range. Each row moves from full CEM to the 300-wide policy. IDs are local to each list.]
+== What uncertainty covers
+A contains 91 distinct trajectory-offset pairs. B contains 96. The two sets share no exact starts, but 91 windows in B overlap at least one A window. Resampling episodes independently would ignore these dependencies. Each paired bootstrap sample draws 21 source trajectories with replacement and includes every episode from each selected source. We use 10,000 draws and report the 2.5th and 97.5th percentiles.
+
+The resulting success intervals for the 300-wide policy are +5.26 to +24.18 and +7.61 to +25.74 percentage points. Median speedup intervals are 7.47–8.68× and 7.32–8.54×. These describe two previously used evaluation lists. They do not account for method selection or multiple comparisons.
+#pagebreak()
+= A transfer failure inside the optimizer
+The same program ran on MI250-series hardware with the same model assets, lists, seeds and paired protocol. Initial and target images matched the 5090 runs. In the first AMD experiment, the unmodified 300-wide policy solved 57 and 55 cases against 62 and 60 for BF16 CEM. Faster inference alone did not preserve quality.
+== A controlled backward-pass intervention
+In a second AMD run we evaluated both implementations on every episode. Each used FP16 prediction. We multiplied the summed loss by 1,024 during backpropagation, then divided the resulting action gradient by the same factor in FP32 before clipping and updating Adam. A scale of one served as the instrumented control. The CEM best cost and pre-update Adam minimum matched exactly in all pairs on both lists.
+#let grad(i) = groups.at("grad/" + lists.at(i))
+#v(6pt)
+#{
+ set text(size:9.5pt)
+ grid(columns:(72pt,1fr,33pt,1fr,36pt,45pt),column-gutter:6pt,row-gutter:7pt,align:(left+horizon,left+horizon,right+horizon,left+horizon,right+horizon,right+horizon),
+    [*List · scale*],[*Zero gradients*],[],[*Solved out of 96*],[],[*Restarts*],
+    ..range(2).map(i => ("grad1","grad1024").map(a=>{
+      let w=grad(i)
+      let r=w.versus_base.at(a)
+      let z=w.diagnostics.at(a).first_grad_zero_frac
+      (if i==0 { "A    ×"+a.slice(4) } else { "B    ×"+a.slice(4) },
+       bar(z,1,rust), [#rnd(100*z,d:1)%],bar(r.success,96,if a=="grad1"{blue}else{teal}),str(r.success),str(r.restarts))
+    })).flatten())
+}
+#cap[*Figure 6. The first Adam gradient and the final control outcome.* Zero fraction is the median across episodes of the fraction of coordinates exactly equal to zero at the first update. Zero on the plot describes a median, not a guarantee about every gradient.]
+#tab((.75fr,1.3fr,1.3fr,1.3fr,1.3fr),[List],[Initial cost],[Final cost],[P50 (s)],[Gain vs Base],
+  ..range(2).map(i=>{
+    let g=grad(i)
+    let a=g.versus_base.grad1
+    let b=g.versus_base.grad1024
+    (if i==0 {[A]} else {[B]},rnd(g.diagnostics.grad1.adam_initial_cost,d:3),
+     [#rnd(g.diagnostics.grad1.final_min_cost,d:3) → #rnd(g.diagnostics.grad1024.final_min_cost,d:3)],
+     [#rnd(a.p50) → #rnd(b.p50)],[#rnd(a.speedup)× → #rnd(b.speedup)×])
+  }).flatten())
+#cap[*Table 4.* Each arrow goes from scale one to scale 1,024 within the same diagnostic run. Costs are medians. A change in the final minimum can also reflect a different restart decision.]
+== What the comparison establishes
+Scaling added 12 and 15 net successes relative to the unscaled control. The paired success difference intervals were +5.45 to +19.78 pp and +7.37 to +25.00 pp. Restart counts dropped from 37 to 25 and from 43 to 30. The ratios of total times were approximately 1.09× on both lists. The median of paired time ratios was close to one.
+
+The behavior is consistent with small gradients losing precision. The intervention isolates scaling within this runtime. Device, frameworks and kernels differ between the AMD and NVIDIA systems, so we cannot assign the entire cross-platform gap to one hardware feature. Repeated unscaled runs also differed by one success per list.
+#note[*Decision.* The scaled policy solved 68 versus 62 on A and 71 versus 60 on B. Its lower confidence limits against Base were −3.33 and +4.04 pp. A still misses the −3 pp threshold. The diagnostic remains separate from the preselected NVIDIA comparison.]

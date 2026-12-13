@@ -55,7 +55,8 @@ function begin(){
 function choose(){
  const g=data.groups[el('bankSelect').value],a=el('arm'),prev=a.value||data.four_groups?.winner;
  a.innerHTML='';for(const name of Object.keys(g.versus_base))if(name!=='base')a.add(new Option(name,name));
- a.value=prev && g.versus_base[prev]?prev:'spectral150';if(!a.value)a.selectedIndex=0;
+ const leader=Object.values(g.versus_base).filter(v=>v.verdict==='pass').sort((x,y)=>y.speedup-x.speedup)[0];
+ a.value=prev && g.versus_base[prev]?prev:(leader?.arm||'spectral300');if(!a.value)a.selectedIndex=0;
  render()
 }
 function render(){
