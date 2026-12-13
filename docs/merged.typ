@@ -49,10 +49,10 @@
 #v(6pt)
 #text(size: 25pt, weight: "bold", fill: ink)[When a Faster Planner Should #linebreak()Keep Its Search Width]
 #v(4pt)
-#text(size: 13.5pt, fill: teal)[Temporally correlated proposals and gradient refinement in a frozen world model]
+#text(size: 13.5pt, fill: teal)[Temporally correlated proposals and refinement in frozen world models]
 #v(9pt)
 #note[
-*Abstract.* How much search can a planner remove without losing control accuracy? We use temporally correlated action sequences for exploration, a fast predictor for scoring, and multi-start Adam for local refinement. On two existing DINO-WM Push-T lists, keeping all 300 candidates per round raised success from 61 to 75 and from 58 to 74 out of 96. Median paired speedups were *8.52×* and *7.51×* over full BF16 CEM on an RTX 5090. Narrower searches ran faster but neither cleared our uncertainty threshold on both lists. The result is conditional on the model, task and hardware. Both lists reuse the same 21 source trajectories.
+*Abstract.* How much search can a planner remove without losing control accuracy? We combine temporally correlated exploration, a fast predictor and multi-start Adam. On two DINO-WM Push-T lists, keeping 300 candidates per round raised success from 61 to 75 and from 58 to 74 out of 96. Median paired speedups were *8.52×* and *7.51×* over full BF16 CEM on an RTX 5090. With JEPA-WM on the first list, 150 candidates sufficed for *47.08×* and 71 successes against 61. The best width depends on the model. Both lists reuse 21 source trajectories.
 ]
 = Which speedups survive a quality constraint?
 The planner receives a start image and a target pose shown as an image. It chooses 30 actions for pushing a T-shaped object. One mistake early in the sequence can change every subsequent contact. We measure success in the simulator after executing the entire plan.
@@ -201,7 +201,7 @@ In a second AMD run we evaluated both implementations on every episode. Each use
        bar(z,1,rust), [#rnd(100*z,d:1)%],bar(r.success,96,if a=="grad1"{blue}else{teal}),str(r.success),str(r.restarts))
     })).flatten())
 }
-#cap[*Figure 6. The first Adam gradient and the final control outcome.* Zero fraction is the median across episodes of the fraction of coordinates exactly equal to zero at the first update. Zero on the plot describes a median, not a guarantee about every gradient.]
+#cap[*Figure 6. The first Adam gradient and the final control outcome.* Zero fraction is the median across episodes of the fraction of coordinates exactly equal to zero at the first update. Some gradients may have zero coordinates even when the median fraction is zero.]
 #tab((.75fr,1.3fr,1.3fr,1.3fr,1.3fr),[List],[Initial cost],[Final cost],[P50 (s)],[Gain vs Base],
   ..range(2).map(i=>{
     let g=grad(i)
@@ -217,3 +217,36 @@ Scaling added 12 and 15 net successes relative to the unscaled control. The pair
 
 The behavior is consistent with small gradients losing precision. The intervention isolates scaling within this runtime. Device, frameworks and kernels differ between the AMD and NVIDIA systems, so we cannot assign the entire cross-platform gap to one hardware feature. Repeated unscaled runs also differed by one success per list.
 #note[*Decision.* The scaled policy solved 68 versus 62 on A and 71 versus 60 on B. Its lower confidence limits against Base were −3.33 and +4.04 pp. A still misses the −3 pp threshold. The diagnostic remains separate from the preselected NVIDIA comparison.]
+#pagebreak()
+= When a narrower search works
+We repeated list A with JEPA-WM on the RTX 5090. Its reference scores all 300 proposals per round in two chunks of 150. It evaluates 9,000 candidates per episode, exactly as in the DINO-WM reference. We preserve the 30 physical actions and the success criterion.
+#let jepa(a) = metric("pusht_jepa", arm:a)
+#let js = (("Independent 150","quick150"),("No restart 150","no_restart"),("Colored 96","spectral96"),("Colored 150","spectral150"),("Colored 300","spectral300"))
+#v(4pt)
+#{
+ set text(size:9.5pt)
+ grid(columns:(79pt,1fr,36pt,40pt,1fr,67pt),column-gutter:6pt,row-gutter:6pt,align:(left+horizon,left+horizon,right+horizon,right+horizon,left+horizon,right+horizon),
+    [*Method*],[*Paired speed*],[],[*Solved*],[*Success Δ (pp)*],[*95% interval*],
+    ..js.map(pair=>{
+      let a=jepa(pair.last())
+      (pair.first(),bar(a.speedup,55,if a.verdict=="pass" {teal} else {blue}),
+       [#rnd(a.speedup)×],[#a.success/96],diamond(a),[#rnd(a.ci_pp.first(),d:1) to #rnd(a.ci_pp.last(),d:1)])
+    }).flatten())
+}
+#cap[*Figure 7. JEPA-WM on Push-T.* The 96-wide search preserves the total number solved but trades 13 successes for 13 failures. The 150-wide search wins 19 and loses nine. The dashed line marks the −3 pp margin.]
+== Two changes that matter at width 150
+At equal width, coloring the noise turns 22 failures into successes and loses five. Restarts at this width recover 11 episodes and lose none, at 37.44% higher total cost. Increasing width from 150 to 300 trades nine losses for ten gains, raising total cost by 52.53%. These direct comparisons help explain why width 150 wins here.
+
+The selected planner is faster on 96 of 96 episodes. The interval for the median paired ratio is 43.09–49.05×. Median latency drops from 52.10 s to 1.11 s and peak allocated memory falls from 8.85 GB to 2.28 GB. The 37 restarts contribute to a 2.09 s 95th percentile.
+== Why is the speedup so much larger on JEPA-WM?
+#let work = ((key(0),"DINO · 150","spectral150"),(key(0),"DINO · 300","spectral300"),
+              ("pusht_jepa","JEPA · 150","spectral150"),("pusht_jepa","JEPA · 300","spectral300"))
+#tab((1.1fr,1.15fr,1fr,1fr,1fr,1fr),[List A],[Base sum (s)],[Sum (s)],[Work ratio],[Time / unit],[Batch gain],
+  ..work.map(w=>{
+    let a=metric(w.first(),arm:w.last())
+    let q=a.ref_candidates / a.candidates
+    (w.at(1),rnd(a.ref_sum_s,d:1),rnd(a.sum_s,d:1),[#rnd(q)×],[#rnd(a.batch_speedup/q)×],[#rnd(a.batch_speedup)×])
+  }).flatten())
+#cap[*Table 5. Accounting for the batch ratio.* Each row divides total Base time by total candidate time. The work ratio divides the two candidate counts. The remaining factor divides the two measured times per counted candidate. The two factors multiply to the batch gain before rounding.]
+Both predictors spend about 205–208 seconds on 96 wide searches. Their full reference times differ by almost a factor of four. DINO-WM and JEPA-WM also differ in how they process the predictor input and batch candidates. The accounting includes encoding, optimization, backward passes and rescoring. Isolating any individual implementation change would require a fixed-budget comparison.
+#note[*Deployment choice.* With one width for both Push-T models, 300 meets the criterion on all three comparisons. If the width may depend on the predictor, 150 saves about 71 seconds over the whole JEPA-WM list.]
