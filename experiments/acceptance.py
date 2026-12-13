@@ -16,7 +16,8 @@ CONTROLS = (("quick150", "spectral150"), ("no_adam", "adam_only"),
             ("wide_no_adam", "wide_adam_only"), ("wide_adam_only", "wide_no_restart"),
             ("wide_no_restart", "spectral300"), ("wide_no_gate", "spectral300"),
             ("spectral300", "taper"), ("grad1", "grad1024"),
-            ("no_restart", "damp_spectral"), ("quick150", "damp_iid"))
+            ("no_restart", "damp_spectral"), ("quick150", "damp_iid"),
+            ("damp_spectral", "guide_spectral"), ("no_restart", "guide_spectral"))
 
 
 def verdict(m):
@@ -82,8 +83,12 @@ def audit(root, split, model):
                 assert result["num_replans"] == len(steps) == 7
                 assert not result["success"] or result["any_step_success"]
                 if spec.get("damp_reach"):
-                    parent = {"damp_spectral": "no_restart", "damp_iid": "quick150"}[name]
-                    assert spec == dict(r["specs"][parent], damp_reach=True)
+                    if name == "guide_spectral":
+                        assert spec == dict(r["specs"]["damp_spectral"], goal_feedback=True)
+                        assert steps[0]["hand_distance"] == r["results"]["damp_spectral"]["replans"][0]["hand_distance"]
+                    else:
+                        parent = {"damp_spectral": "no_restart", "damp_iid": "quick150"}[name]
+                        assert spec == dict(r["specs"][parent], damp_reach=True)
                     initial = steps[0]["hand_distance"]
                     for v in steps:
                         d = v["hand_distance"]
@@ -103,7 +108,7 @@ def audit(root, split, model):
             elif "cem_spectral_frames" in spec:
                 assert result["spectral_steps"] == 30
                 assert result["total_pred_steps"] == 6 * result["total_candidates"]
-            if name in ("no_restart", "wide_no_restart", "damp_spectral"):
+            if name in ("no_restart", "wide_no_restart", "damp_spectral", "guide_spectral"):
                 assert not any(v["did_restart"] for v in (result["replans"] if mw else [result]))
     return rows
 
@@ -155,6 +160,7 @@ def main():
     p.add_argument("--grad", type=Path)
     p.add_argument("--stress", type=Path)
     p.add_argument("--damping", type=Path)
+    p.add_argument("--feedback", type=Path)
     p.add_argument("--partial", action="store_true", help="List incomplete groups without declaring a winner")
     args = p.parse_args()
     if not __debug__:
@@ -197,11 +203,14 @@ def main():
             assert len(fresh) == 18
             groups["subset18"] = metrics(fresh)
     output = dict(groups=groups, pending=pending, repeat={})
-    if args.damping:
+    for experiment in ("damping", "feedback"):
+        root = getattr(args, experiment)
+        if not root:
+            continue
         for task, split, model in (("reach", "mw_reach_ep48", "dino-wm"),
                                    ("wall", "mw_reach_wall_ep48", "jepa-wm")):
-            k = "damping/" + task
-            add(k, args.damping / task, split, model)
+            k = experiment + "/" + task
+            add(k, root / task, split, model)
             if k in runs and task in runs:
                 output["repeat"][k] = verify_repeat(runs[task], runs[k])
     for split in ("dev21", *SPLITS):

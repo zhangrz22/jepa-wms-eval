@@ -104,3 +104,20 @@ controls=(base no_restart damp_spectral quick150 damp_iid)
 "$P" experiments/ablation_study.py "$R/damping/wall" --workers 4 --model jepa-wm \
   --splits mw_reach_wall_ep48 --arms "${controls[@]}"
 ```
+
+### MetaWorld 近目标方向反馈
+
+看到 reach 的减速结果后，补测 `guide_spectral`。以关闭重启的 `spectral150` 为原始对照，再加入只减速的一组。近目标时，把纯减速中的零平移替换成朝向目标的位置反馈。记目标手部位置减当前位置为 e，初始距离为 d₀。仅当当前距离小于 d₀ 的一半时，把环境单位下的规划平移裁到合法区间得到 u，令 g 为当前距离与 d₀ 比值的两倍。执行 g·u + (1−g)·2e/d₀。初始距离为零时沿用纯减速处理。全部处理计时，所有方法仍按原计划执行七轮规划。此项利用手部坐标与平移动作方向对应的任务知识，不能直接迁移到 Push-T，也不改变原四组排名。
+
+```bash
+mkdir -p "$R/feedback/reach" "$R/feedback/wall"
+for name in reach wall; do cp -r "$R/manifests" "$R/feedback/$name/"; done
+controls=(base no_restart damp_spectral guide_spectral)
+"$P" experiments/ablation_study.py "$R/feedback/reach" --workers 4 --model dino-wm \
+  --splits mw_reach_ep48 --arms "${controls[@]}"
+"$P" experiments/ablation_study.py "$R/feedback/wall" --workers 4 --model jepa-wm \
+  --splits mw_reach_wall_ep48 --arms "${controls[@]}"
+python experiments/acceptance.py --primary "$R" --ablation "$R/ablation" --transfer "$R" \
+  --wide "$R/wide" --stress "$R/stress" --amd "$R/amd" --grad "$R/grad" \
+  --damping "$R/damping" --feedback "$R/feedback" --out "$R/report"
+```
