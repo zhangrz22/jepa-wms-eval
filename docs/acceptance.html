@@ -108,7 +108,7 @@ function render(){
  el('cards').innerHTML=cards.map(([h,v,s])=>'<div class="card"><small>'+h+'</small><b>'+v+'</b><small>'+s+'</small></div>').join('');
  el('decision').innerHTML='<b class="'+m.verdict+'">'+statusText[m.verdict]+'</b>　成功率差 '+signed(m.delta_pp)+' 个百分点，95% 区间 ['+m.ci_pp.map(v=>f(v)).join(', ')+']。';
  el('cost').textContent='累计规划 '+f(m.ref_sum_s,1)+' → '+f(m.sum_s,1)+' 秒，峰值显存 '+f(m.ref_peak_gb)+' → '+f(m.peak_gb)+' GB。';
- if('any_success' in m)el('cost').textContent+=' 中途或终局到达目标 '+all.base.any_success+' → '+m.any_success+' 局，验收取终局。';
+ if('any_success' in m)el('cost').textContent+=' 曾到达目标 '+all.base.any_success+' → '+m.any_success+' 局，候选有 '+m.reached_then_lost+' 局后来离开目标。共 '+m.calls+' 次规划，重启 '+m.restart_calls+' 次。';
  if('damped_calls' in m)el('cost').textContent+=' 有 '+m.damped_calls+'/'+m.calls+' 次规划缩小了平移指令。此项仅作补充实验。';
  el('refs').hidden=!g.references;
  el('refRows').innerHTML=(g.references||[]).map(v=>'<div class="panel"><div class="meta"><strong>'+v.ref+' → '+v.arm+'</strong><span>成功 '+v.ref_success+' → '+v.success+' / '+v.n+'</span></div><small>配对加速 '+f(v.speedup)+'×，成功率差 '+signed(v.delta_pp)+' 个百分点，95% 区间 ['+v.ci_pp.map(x=>f(x)).join(', ')+']。</small></div>').join('');

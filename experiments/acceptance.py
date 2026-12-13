@@ -105,9 +105,13 @@ def metrics(rows):
         m.update(verdict=verdict(m) if arm != "base" else "reference",
                  batch_speedup=m["ref_sum_s"] / m["sum_s"])
         versus[arm] = m
-        if rows[0]["specs"][arm].get("damp_reach"):
-            gains = [step["translation_gain"] for row in rows for step in row["results"][arm]["replans"]]
-            m.update(damped_calls=sum(g < 1 for g in gains), calls=len(gains), median_gain=median(gains))
+        if "replans" in rows[0]["results"][arm]:
+            steps = [v for row in rows for v in row["results"][arm]["replans"]]
+            m.update(calls=len(steps), restart_calls=sum(v["did_restart"] for v in steps),
+                     reached_then_lost=m["any_success"]-m["success"])
+            if rows[0]["specs"][arm].get("damp_reach"):
+                gains = [v["translation_gain"] for v in steps]
+                m.update(damped_calls=sum(g < 1 for g in gains), median_gain=median(gains))
     pairs = [compare(rows, a, b) for a, b in CONTROLS if a in names and b in names]
     return dict(n=len(rows), gpu=rows[0]["gpu"], model=rows[0]["model"], split=rows[0]["split"],
                 manifest_sha256=rows[0]["manifest_sha256"], torch=rows[0]["torch"],
@@ -222,12 +226,16 @@ def main():
     save(args.out / "acceptance.json", output)
     with (args.out / "summary.csv").open("w", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow("group arm success n ref_success delta_pp lo_pp hi_pp p50 p95 speedup batch_speedup peak_gb mean_candidates verdict".split())
+        writer.writerow(("group arm success n ref_success delta_pp lo_pp hi_pp p50 p95 speedup batch_speedup "
+                         "peak_gb mean_candidates verdict ref_p50 ref_p95 ref_peak_gb speed_lo speed_hi "
+                         "gained lost any_success calls restart_calls damped_calls").split())
         for k, g in groups.items():
             for a, m in g["versus_base"].items():
                 writer.writerow([k, a, m["success"], m["n"], m["ref_success"], m["delta_pp"], *m["ci_pp"],
                                  m["p50"], m["p95"], m["speedup"], m["batch_speedup"], m["peak_gb"],
-                                 m["mean_candidates"], m["verdict"]])
+                                 m["mean_candidates"], m["verdict"], m["ref_p50"], m["ref_p95"], m["ref_peak_gb"],
+                                 *m["speed_ci"], len(m["gained"]), len(m["lost"]), m.get("any_success"),
+                                 m.get("calls"), m.get("restart_calls", m.get("restarts")), m.get("damped_calls")])
     with (args.out / "episodes.csv").open("w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow("group ep_id traj_id offset ep_seed plan_seed arm base_success success base_s time_s ratio candidates state_dist pos_diff angle_diff_deg action_sha256".split())

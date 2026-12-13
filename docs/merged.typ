@@ -250,3 +250,34 @@ The selected planner is faster on 96 of 96 episodes. The interval for the median
 #cap[*Table 5. Accounting for the batch ratio.* Each row divides total Base time by total candidate time. The work ratio divides the two candidate counts. The remaining factor divides the two measured times per counted candidate. The two factors multiply to the batch gain before rounding.]
 Both predictors spend about 205–208 seconds on 96 wide searches. Their full reference times differ by almost a factor of four. DINO-WM and JEPA-WM also differ in how they process the predictor input and batch candidates. The accounting includes encoding, optimization, backward passes and rescoring. Isolating any individual implementation change would require a fixed-budget comparison.
 #note[*Deployment choice.* With one width for both Push-T models, 300 meets the criterion on all three comparisons. If the width may depend on the predictor, 150 saves about 71 seconds over the whole JEPA-WM list.]
+#pagebreak()
+= What breaks in closed-loop control?
+We ran the released MetaWorld variants with DINO-WM on Reach and JEPA-WM on Reach-Wall. Each pair shares a frozen task, expert goal and seed. Seven plans control 99 actions after a zero-action reset step. The first five horizons cover 30 physical steps each, the last two cover 25 and 10. Only the first 15 actions are applied before feedback, or nine for the last plan. Base spends 15 rounds of 300 samples on each call. Our cost sums all seven synchronized calls per episode.
+#let tasks = ("reach", "wall")
+#let choices = (("Base","base"),("Independent 150","quick150"),("No restart 150","no_restart"),("Colored 96","spectral96"),("Colored 150","spectral150"),("Colored 300","spectral300"))
+#let hold(r) = box(width:100%,height:9pt,{
+  place(left+top,rect(width:r.any_success/48*100%,height:9pt,fill:rgb("#dda77f"),stroke:none))
+  place(left+top,rect(width:r.success/48*100%,height:9pt,fill:teal,stroke:none))
+})
+#v(4pt)
+#{
+  set text(size:9.5pt)
+  grid(columns:(84pt,1fr,44pt,1fr,44pt),align:(left+horizon,left+horizon,right+horizon,left+horizon,right+horizon), column-gutter:6pt,row-gutter:6pt,
+    [*Method*],[*Reach*],[*End / Any*],[*Reach-Wall*],[*End / Any*],
+    ..choices.map(c=>{
+      let a=metric("reach",arm:c.last())
+      let b=metric("wall",arm:c.last())
+      (c.first(),hold(a),[#a.success / #a.any_success],hold(b),[#b.success / #b.any_success])
+    }).flatten())
+}
+#cap[*Figure 8. Reaching a goal and remaining there.* Each bar spans up to 48 episodes. Green counts terminal successes. Orange counts episodes that met the simulator criterion earlier but finished outside it. We use the terminal flag for selection. The tasks and models differ between panels.]
+== The cost of repeating an open-loop decision
+#tab((1.45fr,.8fr,1fr,1fr,1fr,1fr),[Method],[End / 48],[P50 (s)],[Speedup],[Restart calls],[Lower pp],
+  ..tasks.map(k=>choices.map(c=>{
+    let a=metric(k,arm:c.last())
+    let label=if c.last()!="base"{c.first()}else if k=="reach"{[*Reach · Base*]}else{[*Reach-Wall · Base*]}
+    (label,str(a.success),rnd(a.p50),[#rnd(a.speedup)×],[#a.restart_calls/#a.calls], if c.last()=="base"{[–]}else{rnd(a.ci_pp.first())})
+  })).flatten())
+#cap[*Table 6. Reach above, Reach-Wall below.* Each speedup uses the Base of its own block. Each lower bound uses 10,000 paired resamples of 48 independent environment seeds. A second search at width 300 runs in 314 of 336 Reach calls and 248 of 336 Reach-Wall calls.]
+== No fixed setting clears all four combinations
+We ranked the four prespecified variants by their smallest median speedup across five comparisons. DINO-WM Push-T contributes two lists. The wide policy passes three comparisons, the 150-wide policy one, and neither of the other variants passes any. Even the independent control on Reach, with 25 successes versus 19, has a lower limit of −6.25 pp. For Reach-Wall, 15 versus 14 with the wide policy gives −14.58 pp. Neither rules out a loss larger than the agreed margin.
