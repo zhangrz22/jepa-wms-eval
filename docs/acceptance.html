@@ -11,6 +11,20 @@ header small{color:#8fdbca;font-weight:bold;letter-spacing:1.6px}.cards,.pair{di
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:4px}#grid button{font-size:13px;padding:4px 0;border:none}#grid button.chosen{box-shadow:inset 0 0 0 2px #112c40}.won{background:#157a70;color:white}.lost{background:#b65431;color:white}.both{background:#c9e7e1}.none{background:#ecedec}#grid button:hover{color:#143340;background:#fdf1d1}.key{display:inline-block;padding:2px 6px;border-radius:4px;font-size:12px;margin:2px}
 #detail{padding:14px;margin:12px 0 0;border-left:3px solid #24827b;background:#f4f8f6}.panel{padding:10px 0;border-bottom:1px solid #e4e9e9}.panel strong{display:inline-block;margin-right:8px}#summary{padding-top:7px;color:#ffe9ad}.mono{font-family:ui-monospace,monospace;overflow-wrap:anywhere}#bank{margin:12px 0}.meta{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
 @media(max-width:680px){main{margin-top:8px}section,header{padding:14px}.cards{grid-template-columns:1fr 1fr;gap:6px}.pair{grid-template-columns:1fr;gap:1px}.line{grid-template-columns:1fr 1fr;gap:4px 14px;padding:10px 4px;font-size:13px}.result{grid-area:1/2}.line span:nth-child(2){grid-area:2/1}.line span:nth-child(3){grid-area:2/2}.line.head{display:none}.line small{font-size:12px}#grid{grid-template-columns:repeat(7,1fr)}}
+#matrix{display:grid;grid-template-columns:1.55fr repeat(4,1fr);gap:5px;align-items:stretch}
+#matrix>span{display:grid;align-content:center;font-size:13px;font-weight:bold}
+#matrix>button{padding:7px 3px;border:0;background:#f6eee7;border-radius:5px;font-weight:bold}
+#matrix>button.pass{background:#e2f2eb}#matrix>button:hover{box-shadow:inset 0 0 0 2px currentColor}
+#matrix>span:not(.task){text-align:center}
+#matrix small{font-weight:normal;font-size:12px}
+#matrix .task small{color:#405760}
+#detailSection{scroll-margin-top:10px}
+@media(max-width:680px){
+ #matrix{grid-template-columns:1fr 1fr;gap:4px}
+ #matrix>span:not(.task){display:none}
+ #matrix>.task{grid-column:span 2;margin-top:8px}
+ #matrix>button:before{content:attr(data-arm);display:block;font-size:12px;color:#405760;font-weight:normal}
+}
 </style>
 <main>
 <header><small>WORLD MODEL PLANNING　 /　 PUSH-T + METAWORLD</small>
@@ -18,7 +32,11 @@ header small{color:#8fdbca;font-weight:bold;letter-spacing:1.6px}.cards,.pair{di
 <p>逐局配对比较冻结世界模型。先检查回放成功率，再比较规划耗时。</p>
 <div id="summary">请运行 acceptance.py 生成含数据的离线看板。</div></header>
 <div id="content" hidden>
-<section><div class="pair">
+<section id="overview" hidden><h2>四组任务，哪种配置能通用？</h2>
+<p class="note">每格列出相对 Base 的配对加速和成功数。绿色表示通过，点击任意配置可查逐局结果。DINO-WM 的两份 Push-T 清单须分别通过。</p>
+<div id="matrix"></div><p id="winners" style="margin-top:14px"></p>
+<p id="branches" class="note"></p></section>
+<section id="detailSection"><div class="pair">
 <label>实验清单<select id="bankSelect"></select></label>
 <label>候选方法<select id="arm"></select></label></div>
 <p class="note" id="bank"></p><div class="cards" id="cards"></div>
@@ -27,6 +45,7 @@ header small{color:#8fdbca;font-weight:bold;letter-spacing:1.6px}.cards,.pair{di
 <section><h2>逐局回放</h2><p class="note">按局号排列。选择方块可对比同一起点的规划耗时、终态距离和候选数。</p>
 <p id="legend"></p><div id="grid"></div><div id="detail" aria-live="polite"></div></section>
 <section id="ab"><h2>每个组件贡献多少？</h2><p class="note">箭头两边只对照同一组任务。累计节时为负表示新设置耗时更长。</p><div id="controls"></div></section>
+<section id="refs" hidden><h2>与分支方法逐局比较</h2><p class="note">同一批起点，同一轮测量。下方单列两个融合版本相对三个分支方法的变化。</p><div id="refRows"></div></section>
 <section><h2>如何判断通过</h2>
 <p>成功局数至少持平，成功率差的 95% 区间下界高于 −3 个百分点，逐局加速中位数至少 1.5 倍。过线后按各清单的最小加速倍数排序。开发集与压力测试单独展示。</p>
 <p>Push-T 比较一次规划，MetaWorld 累加整局 7 次重规划。P50 和 P95 是每局规划耗时的中位数和第 95 百分位。全批加速为两组总耗时之比。推理和回放使用各组的相同种子。</p>
@@ -40,6 +59,28 @@ const statusText={reference:'完整基线',pass:'通过',fewer_successes:'成功
 const bankNames={dev21:'开发 21 局',main96:'main 原 96 局',val96_seed1_r8:'原 5090 清单 96 局'};
 const names={pusht_jepa:'JEPA-WM · Push-T',reach:'DINO-WM · MetaWorld reach',wall:'JEPA-WM · MetaWorld reach-wall',train185:'压力测试 · 185 种初始状态',subset18:'压力测试 · 18 种新初始状态'};
 function title(k){const [a,b]=k.split('/');return names[k]||({primary:'分支对照',ablation:'消融',amd:'AMD 复测',wide:'300 条消融',grad:'AMD 梯度诊断'}[a]+' · '+bankNames[b])}
+function overview(){
+ const full=data.four_groups;
+ if(!full)return;
+ el('overview').hidden=false;
+ const grid=el('matrix'),arms=['spectral96','spectral150','spectral300','no_restart'];
+ const tasks={'ablation/val96_seed1_r8':'DINO · Push-T  A','ablation/main96':'DINO · Push-T  B',pusht_jepa:'JEPA · Push-T  A',reach:'DINO · reach',wall:'JEPA · reach-wall'};
+ grid.innerHTML='<span></span>'+arms.map(a=>'<span>'+a+'</span>').join('');
+ for(const [k,label] of Object.entries(tasks)){
+   const g=data.groups[k], name=document.createElement('span');name.className='task';
+   name.innerHTML=label+'<small>Base '+g.versus_base.base.success+'/'+g.n+'</small>';grid.append(name);
+   for(const a of arms){
+     const v=g.versus_base[a], b=document.createElement('button');b.dataset.arm=a;b.className=v.verdict;
+     b.innerHTML=f(v.speedup)+'×<small>'+v.success+'/'+v.n+' · '+statusText[v.verdict]+'</small>';
+     b.setAttribute('aria-label',label+' '+a+' '+b.innerText);
+     b.onclick=()=>{el('bankSelect').value=k;choose();el('arm').value=a;render();el('detailSection').scrollIntoView()};
+     grid.append(b)
+   }
+ }
+ el('winners').textContent='各组单独选最快的过线配置，'+[['pusht_dino','DINO 推块'],['pusht_jepa','JEPA 推块'],['reach','reach'],['wall','reach-wall']].map(([k,l])=>l+' '+(data.local[k].winner||'无过线配置')).join('，')+'。';
+ const choice=data.branch_selection;
+ el('branches').textContent=(choice?(choice.recommendation?'两份清单相对原分支的严格选优结果为 '+choice.recommendation+'。':'与原分支三个强方法比较，尚无候选在两份清单上都能排除超过 3 个百分点的退步并保持成功数。'):'分支对照仍在核验。')+' A 为原 5090 清单，B 为原 main 清单。';
+}
 function begin(){
  const keys=Object.keys(data.groups);
  if(!keys.length){el('summary').textContent='尚无已完成并通过核验的清单。';return}
@@ -50,7 +91,7 @@ function begin(){
  const sel=el('bankSelect');
  for(const k of keys)sel.add(new Option(title(k),k));
  sel.value=keys.includes('ablation/val96_seed1_r8')?'ablation/val96_seed1_r8':keys[0];
- sel.onchange=choose;el('arm').onchange=render;choose()
+ sel.onchange=choose;el('arm').onchange=render;choose();overview()
 }
 function choose(){
  const g=data.groups[el('bankSelect').value],a=el('arm'),prev=a.value||data.four_groups?.winner;
@@ -67,6 +108,9 @@ function render(){
  el('cards').innerHTML=cards.map(([h,v,s])=>'<div class="card"><small>'+h+'</small><b>'+v+'</b><small>'+s+'</small></div>').join('');
  el('decision').innerHTML='<b class="'+m.verdict+'">'+statusText[m.verdict]+'</b>　成功率差 '+signed(m.delta_pp)+' 个百分点，95% 区间 ['+m.ci_pp.map(v=>f(v)).join(', ')+']。';
  el('cost').textContent='累计规划 '+f(m.ref_sum_s,1)+' → '+f(m.sum_s,1)+' 秒，峰值显存 '+f(m.ref_peak_gb)+' → '+f(m.peak_gb)+' GB。';
+ if('any_success' in m)el('cost').textContent+=' 中途或终局到达目标 '+all.base.any_success+' → '+m.any_success+' 局，验收取终局。';
+ el('refs').hidden=!g.references;
+ el('refRows').innerHTML=(g.references||[]).map(v=>'<div class="panel"><div class="meta"><strong>'+v.ref+' → '+v.arm+'</strong><span>成功 '+v.ref_success+' → '+v.success+' / '+v.n+'</span></div><small>配对加速 '+f(v.speedup)+'×，成功率差 '+signed(v.delta_pp)+' 个百分点，95% 区间 ['+v.ci_pp.map(x=>f(x)).join(', ')+']。</small></div>').join('');
  const ms=Object.values(all).sort((a,b)=>b.speedup-a.speedup);
  const max=Math.max(...ms.map(v=>v.speedup)), scale=Math.ceil(Math.max(5,...ms.flatMap(v=>v.ci_pp.map(Math.abs)))/5)*5;
  const x=value=>(value/scale+1)*50;

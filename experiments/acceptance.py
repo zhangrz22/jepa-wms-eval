@@ -6,7 +6,7 @@ from pathlib import Path
 from statistics import median
 
 from audit_plans import compare, load_run
-from branch_study import SPLITS, save, shortlist
+from branch_study import REFERENCES, SPLITS, save, shortlist
 
 COMMON = ("spectral96", "spectral150", "spectral300", "no_restart")
 CONTROLS = (("quick150", "spectral150"), ("no_adam", "adam_only"),
@@ -167,6 +167,10 @@ def main():
     output = dict(groups=groups, pending=pending, repeat={})
     for split in ("dev21", *SPLITS):
         x, y = "primary/" + split, "ablation/" + split
+        if x in runs and split in SPLITS:
+            groups[x]["references"] = [compare(runs[x], ref, arm)
+                                       for arm in ("spectral150", "spectral300")
+                                       for ref in REFERENCES]
         if x in runs and y in runs:
             output["repeat"][split] = verify_repeat(runs[x], runs[y])
         if y in runs and "wide/" + split in runs:
