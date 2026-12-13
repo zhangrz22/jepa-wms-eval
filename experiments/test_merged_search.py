@@ -1,0 +1,92 @@
+"""CPU regression tests for the two branches' shared Push-T entry point."""
+import unittest
+from types import SimpleNamespace
+
+import torch
+from tensordict import TensorDict
+
+from compare_plans import ev, specs_for
+from experiments.hybrid_planner import HybridCEMAdamPlanner
+from research.cem_interventions.policies import temporal_noise
+
+
+def planner_for(spec):
+    return HybridCEMAdamPlanner(
+        unroll=None, exp_cfg=spec, horizon=6, action_dim=10, num_samples=300, num_elites=10,
+        num_act_stepped=6, local_generator=torch.Generator().manual_seed(7),
+    )
+
+
+class SharedSearchTest(unittest.TestCase):
+    def setUp(self):
+        self.specs = specs_for(SimpleNamespace(action_ratio=5), "dino-wm")
+
+    def test_main_spectrum_and_hybrid_layout(self):
+        for n in (150, 300):
+            raw = torch.randn(6, n, 10, generator=torch.Generator().manual_seed(7))
+            physical = raw.transpose(0, 1).reshape(n, 30, 2)
+            # The original main formula, independently of the shared helper.
+            weights = torch.fft.rfftfreq(30).clamp_min(1/30).pow(-1.)
+            energy = weights[0]**2 + weights[-1]**2 + 2 * (weights[1:-1]**2).sum()
+            reference = torch.fft.irfft(torch.fft.rfft(physical, dim=1) * weights[None, :, None],
+                                       n=30, dim=1) * (30/energy).sqrt()
+            self.assertTrue(torch.equal(temporal_noise(physical), reference))
+            planner = planner_for(self.specs[f"spectral{n}"])
+            actual = planner._cem_noise(6, n, "cpu")
+            self.assertTrue(torch.equal(actual, reference.reshape(n, 6, 10).transpose(0, 1)))
+            control = planner_for(self.specs["quick150" if n == 150 else "quick3"])
+            self.assertTrue(torch.equal(control._cem_noise(6, n, "cpu"), raw))
+            self.assertTrue(torch.equal(control.local_generator.get_state(), planner.local_generator.get_state()))
+        with self.assertRaises(ValueError):
+            planner_for(dict(self.specs["spectral150"], cem_correlated_block=5))._cem_noise(6, 150, "cpu")
+
+    def test_reuse_scores_and_actions(self):
+        def unroll(z, actions=None, act_suffix=None):
+            x = actions if actions is not None else act_suffix
+            return TensorDict({"visual": x.cumsum(0)}, batch_size=[])
+
+        def plan(method):
+            planner = ev.CEMPlanner(unroll, num_samples=300, num_elites=10, horizon=6, action_dim=10,
+                                    num_act_stepped=6, local_generator=torch.Generator().manual_seed(7))
+            planner.device = torch.device("cpu")
+            planner.set_objective(lambda pred, act: pred["visual"][-1].square().mean(-1))
+            agent = SimpleNamespace(planner=planner, act=lambda obs, steps_left: planner.plan(obs, steps_left).actions)
+            if method == "spectrum":
+                act, counts, audit = ev.configure_search(agent, method, 0, 30)
+            else:
+                act, counts, audit = ev.configure_icem(agent, method, 0, 16, 0)
+            return act(torch.zeros(1), steps_left=6), counts(), audit()
+
+        full, budget, trace = plan("fixed16")
+        reuse, costs, logged = plan("reuse12")
+        self.assertEqual(budget, (16, 3069 * 6))
+        self.assertEqual(costs, (16, (3069 + 194) * 6))
+        self.assertEqual(logged["widths"], [14] + [12] * 15)
+        # With CUDA autocast disabled on CPU the two score functions are identical.
+        self.assertEqual(trace["orders"], logged["orders"])
+        self.assertTrue(torch.equal(full, reuse))
+        adaptive, counts, _ = plan("spectrum")
+        self.assertTrue(torch.isfinite(adaptive).all())
+        self.assertEqual(counts, (30, 4200 * 6))
+
+    def test_spectral_restart_accounting(self):
+        for width in (150, 300):
+            for restart in (False, True):
+                spec = dict(self.specs[f"spectral{width}"], dtype="fp32",
+                            restart_plateau_ratio=0.01 if restart else 0)
+                planner = planner_for(spec)
+                planner.unroll = lambda z, act_suffix: act_suffix
+                planner.set_objective(lambda pred, act, keepdims=False: 1 + (pred - .2).square().mean((0, 2)))
+                result = planner.plan(torch.zeros(1))
+                info = planner.last_plan_meta
+                self.assertEqual(info["did_restart"], restart)
+                self.assertEqual(info["spectral_steps"], 30)
+                self.assertEqual(info["total_candidates"], width * info["cem_iters"] + 96 * (1 + restart))
+                self.assertEqual(info["total_pred_steps"], 6 * info["total_candidates"])
+                self.assertEqual(result.actions.shape, (6, 10))
+                self.assertTrue(torch.isfinite(result.actions).all())
+
+
+if __name__ == "__main__":
+    torch.set_num_threads(1)
+    unittest.main()

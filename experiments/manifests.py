@@ -1,5 +1,6 @@
 """Generate reproducible Push-T dev (21-traj) and val (96-ep, 8 logical ranks) manifests."""
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -94,19 +95,47 @@ def build_dev21_manifest(dset, val96_entries, traj_len=31, dev_seed=2026):
     return entries
 
 
+def main96_manifest(dset):
+    """Keep the original main split, task ordering and both seeds."""
+    data = json.loads((REPO_ROOT / "research/pusht_recovery/validation.json").read_text())
+    digest = hashlib.sha256((Path(dset.data_path) / "seq_lengths.pkl").read_bytes()).hexdigest()
+    if digest != data["seq_lengths_sha256"] or data["split"] != "val" or data["segment_frames"] != 31:
+        raise ValueError("Push-T validation dataset does not match main")
+    rows = []
+    for task in data["tasks"]:
+        traj = task["trajectory_id"]
+        length = int(dset.get_seq_length(traj))
+        if task["task_id"] != len(rows) or not 0 <= task["offset"] <= length - 31:
+            raise ValueError(f"Bad main task {task}")
+        rows.append(dict(ep_id=task["task_id"], split="main96", traj_id=traj, offset=task["offset"],
+                         ep_seed=task["environment_seed"], plan_seed=task["planning_seed"],
+                         traj_len=31, seq_length=length))
+    if len(rows) != 96:
+        raise ValueError("Incomplete main validation manifest")
+    return rows
+
+
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--main96", action="store_true", help="Convert only the original main validation manifest")
     parser.add_argument("--val-seed", type=int, default=1,
                         help="Non-default seeds generate validation data only, leaving dev21 intact.")
     parser.add_argument(
-        "--out_dir",
+        "--out_dir", type=Path,
         default=str(Path(os.environ.get("JEPAWM_LOGS", REPO_ROOT / "logs")) / "manifests"),
     )
     args = parser.parse_args()
+    args.out_dir = args.out_dir.resolve()
     benchmark.configure_paths()
     os.chdir(REPO_ROOT / "jepa-wms")
     cfg = benchmark.config_for("pusht", "dino-wm")
     dset, _ = make_datasets(cfg["model_kwargs"]["data"], cfg["model_kwargs"]["data_aug"], world_size=1, rank=0)
+    if args.main96:
+        args.out_dir.mkdir(parents=True, exist_ok=True)
+        path = args.out_dir / "pusht_main96.json"
+        path.write_text(json.dumps(main96_manifest(dset), indent=2))
+        print(f"Wrote {path} (96 original main tasks)")
+        return
     traj_len = cfg["model_kwargs"]["data"]["custom"]["frameskip"] * cfg["task_specification"]["goal_H"] + 1
     val96 = build_val96_manifest(dset, traj_len=traj_len, seed=args.val_seed)
 

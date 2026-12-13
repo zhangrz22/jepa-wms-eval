@@ -8,7 +8,10 @@ from pathlib import Path
 
 import torch
 
-import paired_eval as ev
+if __package__:
+    from . import paired_eval as ev
+else:
+    import paired_eval as ev
 
 
 def specs_for(cfg, model):
@@ -30,14 +33,36 @@ def specs_for(cfg, model):
     relative = dict(probe, retry_ratio=old["restart_plateau_ratio"])
     guarded = dict(probe, retry_cost_limit=0.10)
     rescue = dict(quick3, before_restart=dict(corr5, restart_plateau_ratio=0.0))
-    return dict(base=base, v31=old, iid96=iid, held96=held, elite=elite,
+    specs = dict(base=base, v31=old, iid96=iid, held96=held, elite=elite,
                 thin=thin, half=half, corr10=corr10, corr5=corr5,
                 seed3=seed3, center3=center3, quick3=quick3, relative=relative, guarded=guarded,
                 rescue=rescue)
+    if model == "dino-wm":
+        for method in ("fixed16", "reuse12", "spectrum"):
+            specs[method] = dict(planner_type="icem", method=method, dtype="fp32")
+        specs["quick150"] = dict(quick3, cem_samples=150, cem_elites=5)
+        for width, control in ((150, "quick150"), (300, "quick3")):
+            specs[f"spectral{width}"] = dict(specs[control], cem_samples=width,
+                                            cem_spectral_frames=int(cfg.action_ratio))
+    return specs
 
 
 def evaluate(cfg, agent, model, bundle, ep, spec, sdpa, prep, env):
     action, latency, meta = ev.run_single_act_timed(cfg, agent, model, bundle, ep, spec, sdpa)
+    if spec.get("method") == "spectrum":
+        assert meta["cem_iters"] == 30 and meta["total_candidates"] == 4200
+        assert meta["total_pred_steps"] == 4200 * cfg.planner.horizon
+    elif spec.get("planner_type") == "icem":
+        assert meta["cem_iters"] == 16 and len(meta["orders"]) == 16
+        assert all(len(set(order)) == 10 for order in meta["orders"])
+        extra = 0
+        if spec["method"] == "reuse12":
+            assert meta["widths"] == [14] + [12] * 15
+            extra = sum(meta["widths"])
+        assert meta["total_candidates"] == 3069 + extra
+        assert meta["total_pred_steps"] == (3069 + extra) * cfg.planner.horizon
+    if "cem_spectral_frames" in spec:
+        assert meta["spectral_steps"] == 30
     if "cem_action_repeat" in spec:
         repeat = spec["cem_action_repeat"]
         assert repeat > 1 and meta["cem_action_repeat"] == repeat
@@ -51,10 +76,10 @@ def evaluate(cfg, agent, model, bundle, ep, spec, sdpa, prep, env):
         expected += passes * (spec["adam_k"] + spec["smooth_check_k"])
         expected += spec["adam_k"] * meta["adam_steps_run"]
         assert meta["total_candidates"] == expected
+        assert meta["total_pred_steps"] == expected * cfg.planner.horizon
         if spec.get("retry_v31"):
             assert meta["did_retry"] == (meta["proposal_cost"] > meta["retry_threshold"])
             assert meta["final_min_cost"] == min(meta["proposal_cost"], meta.get("retry_cost", float("inf")))
-            assert meta["total_pred_steps"] == expected * cfg.planner.horizon
     if "before_restart" in spec:
         extra = meta["correlated_cem_iters"]
         passes = 1 + int(meta["did_restart"]) + int(meta["tried_correlated"])
@@ -92,13 +117,27 @@ def checked_prefix(path, episodes, provenance, orders, rank):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default="dino-wm", choices=["dino-wm", "jepa-wm"])
-    parser.add_argument("--split", choices=["dev21", "val96_seed1_r8", "val96_seed2_r8"], default="dev21")
+    parser.add_argument("--split", choices=["dev21", "val96_seed1_r8", "val96_seed2_r8", "main96"],
+                        default="dev21")
     parser.add_argument("--shard", default="0/1")
-    parser.add_argument("--arms", nargs="+", default=["base", "v31", "elite"])
+    parser.add_argument("--arms", nargs="+", default=["base", "v31", "elite"],
+                        help="Push-T arms, including rescue, fixed16, reuse12, spectrum, quick3, quick150, spectral300, spectral150")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--exclusive", action="store_true", help="Stop if a different compute job joins the selected GPU")
     parser.add_argument("--resume-from", type=Path, help="Copy verified prefix from another directory")
     parser.add_argument("--check-first", type=int, help="Require early handoff on this dev episode before continuing")
     args = parser.parse_args()
+    if len(set(args.arms)) != len(args.arms):
+        parser.error("--arms must be distinct")
+    if args.exclusive:
+        from pusht_gpu_utils import probe
+        uuid = os.environ["CUDA_VISIBLE_DEVICES"]
+        if not any(g["uuid"] == uuid and g["idle"] for g in probe()["gpus"]):
+            raise RuntimeError("Expected one idle GPU selected by UUID")
+
+        def verify_exclusive():
+            if any(r[0] == uuid and r[1] != str(os.getpid()) for r in probe()["compute_processes"]):
+                raise RuntimeError("Another process joined the GPU. Discarding the current pair.")
     resume = args.resume_from.resolve() if args.resume_from else None
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -110,6 +149,10 @@ def main():
         episodes.sort(key=lambda e: e["ep_id"] != args.check_first)
         assert episodes[0]["ep_id"] == args.check_first
     cfg, dset, prep, model, env, agent, sdpa = ev.build_runtime(args.model, torch.device("cuda:0"))
+    if args.split == "main96":
+        from manifests import main96_manifest
+        if json.loads(manifest.read_text()) != main96_manifest(dset):
+            raise ValueError("main96 must match the archived main validation tasks")
     specs = specs_for(cfg, args.model)
     specs = {tag: specs[tag] for tag in args.arms}
     names = tuple(specs)
@@ -124,6 +167,8 @@ def main():
     first = ev.prepare_pusht_episode(cfg, dset, prep, env, episodes[0])
     warm = list(specs.values())
     warm.extend(s["before_restart"] for s in specs.values() if "before_restart" in s)
+    if args.exclusive:
+        verify_exclusive()
     ev.warmup_gpu(cfg, agent, model, first, episodes[0], warm, sdpa)
     with (out / filename).open("x") as f:
         f.writelines(prefix)
@@ -132,12 +177,19 @@ def main():
             bundle = ev.prepare_pusht_episode(cfg, dset, prep, env, ep) if i else first
             order = orders[(i + rank) % len(orders)]
             results = {}
+            if args.exclusive:
+                verify_exclusive()
             for name in order:
                 results[name] = evaluate(cfg, agent, model, bundle, ep, specs[name], sdpa, prep, env)
+                if args.exclusive:
+                    verify_exclusive()
             if i == 0 and args.check_first is not None:
                 print("First episode", ep["ep_id"], results["elite"], flush=True)
                 assert results["elite"]["elite_handoff"]
             row = {**ep, **provenance, "order": order, "results": results}
+            for key in ("init_obs", "goal_obs"):
+                image = bundle[key]["visual"]
+                row[key + "_sha256"] = hashlib.sha256(image.cpu().contiguous().numpy().tobytes()).hexdigest()
             print(json.dumps(row, allow_nan=False), file=f, flush=True)
             print(ep["ep_id"], *[(k, int(v["success"]), round(v["act_time_s"], 3),
                                   v["total_candidates"]) for k, v in results.items()], flush=True)

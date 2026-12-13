@@ -23,6 +23,7 @@ from evals.simu_env_planning.envs.init import make_env
 from evals.simu_env_planning.eval import init_module
 from evals.simu_env_planning.planning.common.parser import parse_cfg
 from evals.simu_env_planning.planning.gc_agent import GC_Agent
+from evals.simu_env_planning.planning.planning.planner import CEMPlanner
 from evals.simu_env_planning.planning.utils import make_td, set_seed
 from evals.utils import make_datasets, prepare_obs
 from experiments.adaptive_cem import PRESETS, AdaptiveCEMPlanner
@@ -30,6 +31,8 @@ from experiments.fast_adaln_predictor import get_or_create_fast_adaln_unroll
 from experiments.fast_predictor import get_or_create_fast_unroll
 from experiments.fp8_linear import get_or_create_fast_fp8_unroll
 from experiments.hybrid_planner import HYBRID_PRESETS, HybridCEMAdamPlanner
+from research.adaptive_precision.boundary import configure as configure_icem
+from research.search_variants.variants import configure as configure_search
 
 ALL_PRESETS = {**PRESETS, **HYBRID_PRESETS}
 
@@ -221,10 +224,16 @@ def _get_fast_unroll_for_model(model, spec: Dict[str, Any]):
 
 
 def install_planner(cfg, agent, model, spec: Dict[str, Any], default_sdpa: Any):
-    """Install AdaptiveCEMPlanner or HybridCEMAdamPlanner with explicit opt-in spec."""
+    """Install a fresh planner so instance-level interventions never leak across arms."""
     spec = resolve_spec(spec)
     use_sdpa = spec.get("use_sdpa", default_sdpa)
     set_predictor_sdpa(model, use_sdpa)
+    if spec.get("planner_type") == "icem":
+        agent.planner = CEMPlanner(
+            unroll=model.unroll, action_dim=model.action_dim, decode_unroll=model.decode_unroll,
+            local_generator=agent.local_gpu_generator, **cfg.planner,
+        )
+        return agent.planner
 
     fast_unroll = None
     fp8_unroll = None
@@ -281,7 +290,9 @@ def run_single_act_timed(cfg, agent, model, ep_bundle: Dict[str, Any], ep: Dict[
     spec = resolve_spec(spec)
     dtype_name = spec.get("dtype", "fp32")
     planner = install_planner(cfg, agent, model, spec, default_sdpa)
-    planner.reset_episode_state()
+    icem = spec.get("planner_type") == "icem"
+    if not icem:
+        planner.reset_episode_state()
 
     goal_prepared = prepare_obs(cfg.task_specification.obs, ep_bundle["goal_obs"])
     obs_prepared = prepare_obs(cfg.task_specification.obs, ep_bundle["init_obs"])
@@ -297,11 +308,29 @@ def run_single_act_timed(cfg, agent, model, ep_bundle: Dict[str, Any], ep: Dict[
     torch.cuda.reset_peak_memory_stats()
     torch.cuda.synchronize()
     t0 = time.perf_counter()
-    with torch.no_grad(), autocast_ctx(dtype_name):
-        action = agent.act(obs_prepared, steps_left=steps_left)
+    if icem:
+        with torch.inference_mode():
+            if spec["method"] == "spectrum":
+                act, counts, audit = configure_search(agent, "spectrum", ep["ep_id"], 30)
+            else:
+                act, counts, audit = configure_icem(agent, spec["method"], ep["ep_id"], 16, 0)
+            action = act(obs_prepared, steps_left=steps_left)
+    else:
+        with torch.no_grad(), autocast_ctx(dtype_name):
+            action = agent.act(obs_prepared, steps_left=steps_left)
     torch.cuda.synchronize()
     act_time_s = time.perf_counter() - t0
-    meta = dict(planner.last_plan_meta)
+    if icem:
+        rounds, steps = counts()
+        details = audit() or {}
+        # Main's counter includes rescoring, excludes the one-mean diagnostic per round.
+        # The diagnostic is timed, as in the original implementation.
+        meta = dict(iters_run=rounds, cem_iters=rounds, total_candidates=steps // steps_left,
+                    total_pred_steps=steps, diagnostic_steps=rounds * steps_left,
+                    stop_reason=spec["method"], final_elite_mean=None, final_std_mean=None,
+                    **details)
+    else:
+        meta = dict(planner.last_plan_meta)
     meta["peak_vram_gb"] = float(torch.cuda.max_memory_allocated() / 1e9)
     return action, act_time_s, meta
 

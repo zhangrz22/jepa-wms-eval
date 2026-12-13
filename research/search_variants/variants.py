@@ -2,7 +2,10 @@
 import numpy as np
 import torch
 from tensordict import TensorDict
-from policies import install
+if __package__:
+    from research.cem_interventions.policies import install
+else:
+    from policies import install
 
 
 class StopDecision(Exception):

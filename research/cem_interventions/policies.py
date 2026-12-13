@@ -3,6 +3,20 @@ import numpy as np
 import torch
 
 
+def temporal_noise(raw, *, white=False, filter_spectrum=None):
+    """Color [candidate, physical step, coordinate] innovations with unit marginal variance."""
+    steps = raw.shape[1]
+    freq = torch.fft.rfftfreq(steps, device=raw.device).clamp_min(1 / steps)
+    weights = torch.ones_like(freq) if white else freq.pow(-1.)
+    if filter_spectrum is not None:
+        weights = filter_spectrum(weights, freq)
+    energy = weights[0]**2 + weights[-1]**2 + 2 * (weights[1:-1]**2).sum()
+    if steps % 2:
+        energy += weights[-1]**2
+    spectrum = torch.fft.rfft(raw, dim=1) * weights[None, :, None]
+    return torch.fft.irfft(spectrum, n=steps, dim=1) * (steps / energy).sqrt()
+
+
 def install(planner, name, seed, transform_proposals=None, filter_spectrum=None):
     icem=name in {"icem","icem_white"}
     exact=planner.cost_function
@@ -34,12 +48,7 @@ def install(planner, name, seed, transform_proposals=None, filter_spectrum=None)
             # Process physical time, including the five sub-actions in each model step.
             count=int(pop[r-1])
             raw=torch.randn(count,30,2,device=pool.device,generator=planner.local_generator)
-            freq=torch.fft.rfftfreq(30,device=pool.device).clamp_min(1/30)
-            weights=freq.pow(-1.) if name=="icem" else torch.ones_like(freq)
-            if filter_spectrum is not None:
-                weights=filter_spectrum(weights,freq)
-            energy=weights[0]**2+weights[-1]**2+2*(weights[1:-1]**2).sum()
-            noise=torch.fft.irfft(torch.fft.rfft(raw,dim=1)*weights[None,:,None],n=30,dim=1)*(30/energy).sqrt()
+            noise=temporal_noise(raw,white=name=="icem_white",filter_spectrum=filter_spectrum)
             actions=current_mean[:,None]+current_std[:,None]*noise.reshape(count,6,10).transpose(0,1)
             actions[:,0]=current_mean
             if elites is not None:

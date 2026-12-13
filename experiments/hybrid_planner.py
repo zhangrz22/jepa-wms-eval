@@ -8,6 +8,7 @@ import torch
 from tensordict.tensordict import TensorDict
 
 from evals.simu_env_planning.planning.planning.planner import CEMPlanner, PlanningResult
+from research.cem_interventions.policies import temporal_noise
 
 
 def _to_fp32_enc(z):
@@ -118,6 +119,14 @@ class HybridCEMAdamPlanner(CEMPlanner):
         block = int(self.exp_cfg.get("cem_correlated_block", 1))
         if block < 1 or self.action_dim % block or (block > 1 and repeat > 1):
             raise ValueError("correlated blocks must divide action_dim and cannot be combined with repetition")
+        frames = self.exp_cfg.get("cem_spectral_frames")
+        if frames is not None:
+            if frames < 1 or self.action_dim % frames or repeat != 1 or block != 1:
+                raise ValueError("spectral sampling requires unshared physical actions")
+            # Use the same innovations as the independent control at equal width.
+            raw = torch.randn(length, count, self.action_dim, device=device, generator=self.local_generator)
+            physical = raw.transpose(0, 1).reshape(count, length * frames, -1)
+            return temporal_noise(physical).reshape(count, length, self.action_dim).transpose(0, 1)
         noise = torch.randn(length, count, self.action_dim // repeat,
                             device=device, generator=self.local_generator)
         if block > 1:
@@ -805,6 +814,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
                 correlated_cost=rescue["final_min_cost"] if rescue else None,
                 correlated_first_min=rescue["iter0_min_cost"] if rescue else None,
             )
+        if "cem_spectral_frames" in cfg:
+            self.last_plan_meta["spectral_steps"] = plan_length * cfg["cem_spectral_frames"]
         return PlanningResult(
             actions=a,
             losses=torch.tensor(losses).detach().unsqueeze(-1),

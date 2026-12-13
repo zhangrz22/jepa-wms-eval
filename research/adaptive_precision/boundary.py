@@ -22,7 +22,10 @@ def components(sorted_scores, multiplier):
 
 
 def configure(agent,method,task,limit,multiplier,donor_widths=None):
-    from policies import install
+    if __package__:
+        from research.cem_interventions.policies import install
+    else:
+        from policies import install
     planner=agent.planner
     exact=planner.cost_function
     elite_orders=[]
