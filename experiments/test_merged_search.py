@@ -6,7 +6,9 @@ from types import SimpleNamespace
 import torch
 from tensordict import TensorDict
 
-from compare_plans import ev, reach_controls, search_budget, specs_for
+from compare_plans import check_icem_budget, ev, reach_controls, search_budget, specs_for
+import paired_eval_mw as mw
+from omegaconf import OmegaConf
 from paired_eval_mw import damp_reach_actions, parse_spec as parse_mw_spec
 from experiments.hybrid_planner import HybridCEMAdamPlanner
 from research.cem_interventions.policies import temporal_noise
@@ -136,6 +138,80 @@ class SharedSearchTest(unittest.TestCase):
                 self.assertEqual(info["total_pred_steps"], 6 * info["total_candidates"])
                 self.assertEqual(result.actions.shape, (6, 10))
                 self.assertTrue(torch.isfinite(result.actions).all())
+
+    def test_native_icem_paired_install_and_shift(self):
+        for task, install, dims, rounds, count in (("pusht-base", ev.install_planner, 10, 30, 1742),
+                                                   ("mw-reach", mw.install_planner, 20, 15, 1442)):
+            cfg = OmegaConf.create(dict(action_ratio=5, task_specification=dict(task=task),
+                planner=dict(planner_name="cem", iterations=rounds, horizon=6, num_samples=300,
+                             num_elites=10, num_act_stepped=6 if dims == 10 else 3)))
+            model = SimpleNamespace(action_dim=dims, unroll=lambda z, a: a, model=SimpleNamespace(predictor=None))
+            agent = ev.GC_Agent.__new__(ev.GC_Agent)
+            agent.cfg, agent.model, agent.device = cfg, model, torch.device("cpu")
+            agent.local_gpu_generator = torch.Generator()
+            agent.preprocessor = SimpleNamespace(normalize_actions=lambda x: x.expand(-1, 4))
+            spec = self.specs["icem_ref"]
+            actions = []
+            for chunk in (None, 100):
+                planner = install(cfg, agent, model, dict(spec, eval_chunk_size=chunk), None)
+                self.assertEqual(cfg.planner.planner_name, "cem")
+                planner.device = agent.device
+                planner.set_objective(lambda pred, act: (pred - .25).square().mean((0, 2)))
+                planner.reset_episode_state()
+                agent.local_gpu_generator.manual_seed(7)
+                actions.append(planner.plan(None).actions)
+                check_icem_budget(cfg, spec, planner.last_plan_meta, 6)
+                self.assertEqual(planner.last_plan_meta["total_candidates"], count)
+                if dims == 20:
+                    self.assertLessEqual(float(actions[-1].abs().max()), 1)
+                    for h in (6, 5, 2):
+                        planner.plan(None, steps_left=h)
+                        check_icem_budget(cfg, spec, planner.last_plan_meta, h, shifted=True)
+                        self.assertEqual(planner.last_plan_meta["total_candidates"], count + 3)
+            torch.testing.assert_close(*actions)
+
+    def test_cached_elites_update_the_mean_but_do_not_trigger_handoff(self):
+        spec = dict(self.specs["spectral300_reuse"], dtype="fp32", adam_steps=0, adam_k=0,
+                    restart_plateau_ratio=0., cem_iters_max=5)
+        planner = planner_for(spec)
+        pools = []
+        def score(z, actions, fp32_obj):
+            scores = torch.arange(300, dtype=torch.float32) + 10
+            i = len(pools) % 4
+            if i == 1:
+                scores[:2] = torch.tensor([.1, .2])
+            if i == 2:
+                scores[0] = .5
+            if i == 3:
+                scores[:3] = torch.tensor([.6, .7, .8])
+            pools.append(actions.clone())
+            return scores
+        planner._eval_costs = score
+        for _ in range(2):
+            planner.plan(torch.zeros(1))
+            info = planner.last_plan_meta
+            self.assertEqual(info["cem_iters"], 4)
+            self.assertTrue(info["elite_handoff"])
+            self.assertEqual(info["cached_candidates"], 9)
+            self.assertEqual(info["total_candidates"], 1200)
+            # Round 3 has only one fresh success. Its next mean includes the old top two
+            # and the best remaining score (10) retained from round 1.
+            expected = torch.cat((pools[-3][:, :2], pools[-2][:, :1], pools[-4][:, :1],
+                                  pools[-2][:, 1:7]), dim=1)
+            torch.testing.assert_close(pools[-1][:, 0], expected.mean(1))
+
+    def test_scaled_elite_count_and_cold_restart(self):
+        spec = dict(self.specs["taper5_reuse"], dtype="fp32", restart_plateau_ratio=.01)
+        planner = planner_for(spec)
+        planner.unroll = lambda z, act_suffix: act_suffix
+        planner.set_objective(lambda pred, act, keepdims=False: 1 + (pred - .2).square().mean((0, 2)))
+        planner.plan(torch.zeros(1))
+        meta = planner.last_plan_meta
+        self.assertTrue(meta["did_restart"])
+        reduced = meta["cem_iters"] - 2 - 5
+        self.assertGreater(reduced, 0)
+        self.assertEqual(meta["cached_candidates"], 3 + reduced)
+        self.assertEqual(meta["total_candidates"], 300 * 7 + 150 * reduced + 2 * 96)
 
     def test_transfer_specs_and_tail_lengths(self):
         jepa = specs_for(SimpleNamespace(action_ratio=5), "jepa-wm")

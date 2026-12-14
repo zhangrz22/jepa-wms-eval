@@ -1,0 +1,5 @@
+planner_name: icem
+noise_beta: 2.0
+factor_decrease_num: 1.25
+fraction_elites_reused: 0.3
+alpha: 0.1

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import yaml
 
 if __package__:
     from . import paired_eval as ev
@@ -44,10 +45,17 @@ def specs_for(cfg, model):
     if model == "dino-wm":
         for method in ("fixed16", "reuse12", "spectrum"):
             specs[method] = dict(planner_type="icem", method=method, dtype="fp32")
+    # Keep the older Push-T intervention tags and their archived specs intact.
+    config = yaml.safe_load((ev.REPO_ROOT / "research/icem/planner.yaml").read_text())
+    specs["icem_ref"] = dict(planner_type="native_icem", icem_config=config, dtype="bf16", use_sdpa=True)
+    if model == "jepa-wm":
+        specs["icem_ref"]["eval_chunk_size"] = base["eval_chunk_size"]
     specs["quick150"] = dict(quick3, cem_samples=150, cem_elites=5)
     for width, control in ((150, "quick150"), (300, "quick3")):
         specs[f"spectral{width}"] = dict(specs[control], cem_samples=width,
                                         cem_spectral_frames=int(cfg.action_ratio))
+        specs[f"spectral{width}_reuse"] = dict(specs[f"spectral{width}"],
+                                             cem_reuse_fraction=config["fraction_elites_reused"])
     full = specs["spectral150"]
     specs["spectral96"] = dict(full, cem_samples=96, cem_elites=3)
     specs["no_gate"] = dict(full, handoff_elite_ratio=None)
@@ -60,6 +68,8 @@ def specs_for(cfg, model):
     for arm in ("no_restart", "adam_only", "no_adam", "no_gate"):
         specs["wide_" + arm] = dict(specs[arm], cem_samples=300, cem_elites=10)
     specs["taper"] = dict(wide, cem_post_iter_start=2, cem_post_iter_samples=150)
+    specs["taper5"] = dict(specs["taper"], cem_post_iter_elites=5)
+    specs["taper5_reuse"] = dict(specs["taper5"], cem_reuse_fraction=config["fraction_elites_reused"])
     for scale in (1, 1024):
         specs[f"grad{scale}"] = dict(wide, adam_loss_scale=scale, record_gradient=True)
     return specs
@@ -67,8 +77,9 @@ def specs_for(cfg, model):
 
 def reach_controls(specs):
     spectral = dict(specs["no_restart"], damp_reach=True)
+    guided = dict(spectral, goal_feedback=True)
     return dict(damp_spectral=spectral, damp_iid=dict(specs["quick150"], damp_reach=True),
-                guide_spectral=dict(spectral, goal_feedback=True))
+                guide_spectral=guided, guide_reuse=dict(guided, cem_reuse_fraction=specs["spectral150_reuse"]["cem_reuse_fraction"]))
 
 
 def manifest_name(split):
@@ -86,9 +97,22 @@ def search_budget(spec, meta):
     return expected
 
 
+def check_icem_budget(cfg, spec, meta, horizon, shifted=False):
+    p = cfg.planner
+    counts = meta["icem_counts"]
+    reuse = int(p.num_elites * spec["icem_config"]["fraction_elites_reused"])
+    assert len(counts) == p.iterations == meta["cem_iters"]
+    assert counts[0] == p.num_samples + (reuse if shifted else 0)
+    assert meta["cached_candidates"] == reuse * (p.iterations - 1)
+    assert meta["total_candidates"] == sum(counts)
+    assert meta["total_pred_steps"] == sum(counts) * horizon
+
+
 def evaluate(cfg, agent, model, bundle, ep, spec, sdpa, prep, env):
     action, latency, meta = ev.run_single_act_timed(cfg, agent, model, bundle, ep, spec, sdpa)
-    if spec.get("method") == "spectrum":
+    if spec.get("planner_type") == "native_icem":
+        check_icem_budget(cfg, spec, meta, cfg.planner.horizon)
+    elif spec.get("method") == "spectrum":
         assert meta["cem_iters"] == 30 and meta["total_candidates"] == 4200
         assert meta["total_pred_steps"] == 4200 * cfg.planner.horizon
     elif spec.get("planner_type") == "icem":
@@ -160,7 +184,8 @@ def main():
                         default="dev21")
     parser.add_argument("--shard", default="0/1")
     parser.add_argument("--arms", nargs="+", default=["base", "v31", "elite"],
-                        help="Push-T arms, including rescue, fixed16, reuse12, spectrum, quick3, quick150, spectral300, spectral150")
+                        help="Arms include base, icem_ref, spectral300, spectral150, spectral300_reuse, "
+                             "spectral150_reuse and the Push-T controls fixed16, reuse12, spectrum")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--exclusive", action="store_true", help="Stop if a different compute job joins the selected GPU")
     parser.add_argument("--resume-from", type=Path, help="Copy verified prefix from another directory")
@@ -212,6 +237,7 @@ def main():
         specs["base"] = dict(mw.parse_spec("baseline_15"), dtype="bf16", use_sdpa=True)
         if args.model == "jepa-wm":
             specs["base"]["eval_chunk_size"] = 100
+            specs["icem_ref"]["eval_chunk_size"] = 100
         specs["warm"] = mw.parse_spec("mw_fp16_hybrid_warm_K8_S8")
         specs.update(reach_controls(specs))
         if any(specs[k].get("planner_type") == "icem" for k in args.arms):
@@ -260,6 +286,8 @@ def main():
                     for step in result["replans"]:
                         if name == "base":
                             assert step["total_candidates"] == 15 * 300
+                        elif name == "icem_ref":
+                            check_icem_budget(cfg, specs[name], step, step["plan_length"], step["replan_idx"] > 0)
                         elif "cem_spectral_frames" in specs[name]:
                             assert step["spectral_steps"] == step["plan_length"] * cfg.action_ratio
                             n = search_budget(specs[name], step) + (specs[name]["adam_k"] * (1 + specs[name]["adam_steps"])

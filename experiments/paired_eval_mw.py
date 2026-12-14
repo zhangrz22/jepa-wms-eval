@@ -422,13 +422,16 @@ def _get_fast_unroll_for_model(model, spec: Dict[str, Any]):
 
 
 def install_planner(cfg, agent, model, spec: Dict[str, Any], default_sdpa: Any):
-    """Install AdaptiveCEMPlanner or HybridCEMAdamPlanner with opt-in fast_pred on dino-wm and jepa-wm."""
+    """Install a fresh planner for a paired MetaWorld arm."""
     from experiments.adaptive_cem import AdaptiveCEMPlanner
     from experiments.hybrid_planner import HybridCEMAdamPlanner
 
     spec = resolve_spec(spec)
     use_sdpa = spec.get("use_sdpa", default_sdpa)
     set_predictor_sdpa(model, use_sdpa)
+    if spec.get("planner_type") == "native_icem":
+        agent.planner = agent.make_icem_planner(spec["icem_config"], spec.get("eval_chunk_size"))
+        return agent.planner
 
     fast_unroll = None
     if spec.get("fast_pred", False):
@@ -590,7 +593,7 @@ def warmup_gpu(
 
         # Exercise cold replan 0, warm-started replan 1, and shorter MetaWorld tail horizons (H=5, 2) outside timing.
         warm_horizons = [steps_left, steps_left]
-        if warm_spec.get("fast_pred", False):
+        if warm_spec.get("fast_pred", False) or warm_spec.get("planner_type") == "native_icem":
             for tail_h in (5, 2):
                 if int(cfg.planner.horizon) > tail_h:
                     warm_horizons.append(tail_h)
@@ -774,6 +777,9 @@ def run_mw_episode_arm(
                 "final_std_mean": meta.get("final_std_mean"),
             }
         )
+        for key in ("icem_counts", "cached_candidates"):
+            if key in meta:
+                replan_records[-1][key] = meta[key]
         if damp:
             replan_records[-1].update(hand_distance=distance, translation_gain=gain)
         replan_idx += 1

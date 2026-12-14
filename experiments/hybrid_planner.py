@@ -305,6 +305,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
 
         cem_samples = int(cfg.get("cem_samples", self.num_samples))
         cem_elites = int(cfg.get("cem_elites", self.num_elites))
+        reuse_fraction = cfg.get("cem_reuse_fraction", 0.0)
+        cached_candidates = 0
         adam_k = int(cfg.get("adam_k", 16))
         adam_steps = int(cfg.get("adam_steps", 14))
         adam_lr_min_ratio = float(cfg.get("adam_lr_min_ratio", 0.1))
@@ -365,11 +367,10 @@ class HybridCEMAdamPlanner(CEMPlanner):
             post_start = cfg.get("cem_post_iter_start", None)
             post_samples = cfg.get("cem_post_iter_samples", None)
             for itr in range(cem_iters_max):
-                n_cur = (
-                    int(post_samples)
-                    if (post_start is not None and post_samples is not None and itr >= int(post_start))
-                    else cem_samples
-                )
+                reduced = post_start is not None and post_samples is not None and itr >= int(post_start)
+                n_cur = int(post_samples) if reduced else cem_samples
+                keep = int(cfg.get("cem_post_iter_elites", cem_elites)) if reduced else cem_elites
+                reuse = int(keep * reuse_fraction)
                 actions = mean.unsqueeze(1) + std.unsqueeze(1) * self._cem_noise(
                     plan_length, n_cur, device
                 )
@@ -388,7 +389,12 @@ class HybridCEMAdamPlanner(CEMPlanner):
                     best_cost = min_cost
                     best_action = actions[:, min_idx].detach().float().clone()
 
-                elites_idx = torch.topk(-cost_1d, k=min(cem_elites, n_cur)).indices
+                # Only the primary search shares scores. Restarts and new observations start cold.
+                if itr and reuse:
+                    actions = torch.cat((actions, elites[:, :reuse]), dim=1)
+                    cost_1d = torch.cat((cost_1d, elite_costs[:reuse]))
+                    cached_candidates += cost_1d.numel() - n_cur
+                elites_idx = torch.topk(-cost_1d, k=min(keep, n_cur)).indices
                 elites = actions[:, elites_idx]
                 elite_costs = cost_1d[elites_idx]
 
@@ -424,7 +430,12 @@ class HybridCEMAdamPlanner(CEMPlanner):
                     # incoming mean, not the updated mean that seeds Adam.
                     if gate_rank is not None and not 1 <= gate_rank <= len(elite_costs):
                         raise ValueError("handoff_elite_rank must index the retained samples")
-                    score = elite_costs.max() if gate_rank is None else elite_costs[gate_rank - 1]
+                    # Previously scored actions may seed Adam but cannot satisfy the rank gate.
+                    if itr and reuse:
+                        rank = gate_rank or len(elite_costs)
+                        score = cost_1d[:n_cur].topk(rank, largest=False).values[-1]
+                    else:
+                        score = elite_costs.max() if gate_rank is None else elite_costs[gate_rank - 1]
                     if gate_mean:
                         score = torch.maximum(score, cost_1d[0])
                     if float(score.item()) <= float(elite_ratio) * iter0_min_cost:
@@ -829,6 +840,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
             )
         if "cem_spectral_frames" in cfg:
             self.last_plan_meta["spectral_steps"] = plan_length * cfg["cem_spectral_frames"]
+        if reuse_fraction:
+            self.last_plan_meta["cached_candidates"] = cached_candidates
         if cfg.get("record_gradient") and adam_steps_run:
             self.last_plan_meta.update(first_grad_norm=float(first_grad.norm()),
                                        first_grad_zero_frac=float((first_grad == 0).float().mean()),

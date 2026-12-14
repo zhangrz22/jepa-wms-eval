@@ -182,7 +182,7 @@ def main_distributed_episodes_eval(cfg: dict, model=None, dset=None, preprocesso
         cfg.planner.num_samples = 2
         cfg.planner.num_elites = 2
         cfg.logging.tqdm_silent = False
-    if cfg.planner.planner_name in ["cem", "mppi", "nevergrad"]:
+    if cfg.planner.planner_name in ["cem", "icem", "mppi", "nevergrad"]:
         assert cfg.planner.num_elites <= cfg.planner.num_samples, "num_elites should be <= num_samples"
         assert cfg.planner.num_elites > 1, "num_elites should be > 1"
 
@@ -252,6 +252,8 @@ def main_distributed_episodes_eval(cfg: dict, model=None, dset=None, preprocesso
                 continue  # Skip duplicate dummy episodes logging
             processed_episodes.add((task_idx, ep))
             ep_rewards.append(ep_reward)
+            if cfg.planner.planner_name == "icem":
+                agent.record(episode=int(ep), success=float(success), seconds=episode_end_time - episode_start_time)
             ep_successes.append(success)
             ep_expert_successes.append(expert_success)
             ep_success_dists.append(success_dist)

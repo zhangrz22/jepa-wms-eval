@@ -228,6 +228,9 @@ def install_planner(cfg, agent, model, spec: Dict[str, Any], default_sdpa: Any):
     spec = resolve_spec(spec)
     use_sdpa = spec.get("use_sdpa", default_sdpa)
     set_predictor_sdpa(model, use_sdpa)
+    if spec.get("planner_type") == "native_icem":
+        agent.planner = agent.make_icem_planner(spec["icem_config"], spec.get("eval_chunk_size"))
+        return agent.planner
     if spec.get("planner_type") == "icem":
         agent.planner = CEMPlanner(
             unroll=model.unroll, action_dim=model.action_dim, decode_unroll=model.decode_unroll,
