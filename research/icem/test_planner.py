@@ -1,0 +1,61 @@
+import unittest
+
+import torch
+
+from evals.simu_env_planning.planning.planning.icem import ICEMPlanner, population_sizes
+
+
+class ICEMTests(unittest.TestCase):
+    def setUp(self):
+        self.scored = []
+        self.planner = ICEMPlanner(
+            frame_pack=5, noise_beta=2, factor_decrease_num=1.25, fraction_elites_reused=.3,
+            alpha=.1, unroll=None, iterations=4, num_samples=30, num_elites=10, action_dim=10,
+            horizon=6, num_act_stepped=3, local_generator=torch.Generator().manual_seed(123),
+            bounds=(torch.full((10,), -.7), torch.full((10,), .7)),
+        )
+        self.planner.device = torch.device("cpu")
+
+        def score(pool, obs):
+            self.scored.append(pool.clone())
+            return (pool - obs).square().mean((0, 2))
+
+        self.planner.cost_function = score
+
+    def test_elite_cache_and_shift(self):
+        result = self.planner.plan(.4)
+        self.assertEqual(self.planner.counts, [30, 24, 20, 20])
+        self.assertEqual(len(self.scored), 4)
+        self.assertTrue((result.losses.diff(dim=0) <= 0).all())
+        pool = torch.cat(self.scored, dim=1)
+        best = (pool - .4).square().mean((0, 2)).argmin()
+        torch.testing.assert_close(result.actions, pool[:3, best])
+        self.assertTrue(pool.abs().max() <= .7)
+        shifted = self.planner.shifted.clone()
+        self.planner.plan(-.5)
+        self.assertEqual(self.planner.counts[0], 33)
+        torch.testing.assert_close(self.scored[4][:3, -3:], shifted)
+        self.planner.reset()
+        self.assertIsNone(self.planner.shifted)
+        self.assertIsNone(self.planner.tail)
+        self.assertEqual(self.planner.plan(.2, steps_left=1).actions.shape, (1, 10))
+        self.assertEqual(self.planner.counts[0], 30)
+
+    def test_reproducible_correlated_noise(self):
+        self.planner.plan(.1)
+        first = self.scored[0]
+        self.planner.reset()
+        self.planner.local_generator.manual_seed(123)
+        self.planner.plan(.1)
+        torch.testing.assert_close(self.scored[4], first)
+        physical = first.transpose(0, 1).reshape(30, 30, 2)
+        self.assertGreater(float((physical[:, :-1] * physical[:, 1:]).mean()), .05)
+
+    def test_population_floor(self):
+        counts = population_sizes(300, 30, 10, 1.25)
+        self.assertEqual(counts[:4], [300, 240, 192, 153])
+        self.assertEqual(min(counts), 20)
+
+
+if __name__ == "__main__":
+    unittest.main()

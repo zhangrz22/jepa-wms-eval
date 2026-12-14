@@ -55,6 +55,18 @@ class GC_Agent:
                 decode_unroll=self.model.decode_unroll,
                 **self.cfg.planner,
             )
+        elif self.cfg.planner.planner_name == "icem":
+            from .planning.icem import ICEMPlanner
+            pack = cfg.frameskip // self.model.action_skip
+            bounds = None
+            # Push-T consumes relative displacements despite its absolute-coordinate Box.
+            if not cfg.task_specification.task.startswith("pusht"):
+                limits = torch.tensor([[-1.0], [1.0]])
+                bounds = tuple(v.repeat(pack).to(self.device) for v in preprocessor.normalize_actions(limits))
+            self.planner = ICEMPlanner(
+                unroll=self.model.unroll, action_dim=self.model.action_dim, frame_pack=pack,
+                local_generator=self.local_gpu_generator, bounds=bounds, **cfg.planner,
+            )
         elif self.cfg.planner.planner_name == "cem":
             self.planner = CEMPlanner(
                 unroll=self.model.unroll,
@@ -101,6 +113,8 @@ class GC_Agent:
         - rgb : [T, C, H, W] if not cfg.task_specification.obs_concat_channels with T >= tubelet_size_enc
         """
         assert goal_state is not None, "Goal state must be set first for gc agent."
+        if self.cfg.planner.planner_name == "icem":
+            self.planner.reset()
         self.goal_state = goal_state.unsqueeze(0)
         self.goal_state_enc = self.model.encode(self.goal_state, act=False).detach()
         if self.cfg.planner.planning_objective.objective_type == "L2":
@@ -172,9 +186,25 @@ class GC_Agent:
             obs = obs.to(self.device, non_blocking=True).unsqueeze(0)
         elif self.cfg.task_specification.obs == "rgb_state":
             obs = obs.to(self.device, non_blocking=True).unsqueeze(0)
+        if self.cfg.planner.planner_name == "icem":
+            import time
+            torch.cuda.synchronize()
+            torch.cuda.reset_peak_memory_stats()
+            start = time.perf_counter()
         z = self.model.encode(obs, act=True)
         a = self.plan(
             z,
             steps_left=steps_left,
         )
-        return a.cpu()
+        result = a.cpu()
+        if self.cfg.planner.planner_name == "icem":
+            torch.cuda.synchronize()
+            self.record(plan_s=time.perf_counter() - start, peak_bytes=torch.cuda.max_memory_allocated(),
+                        counts=self.planner.counts, best_cost=float(self._prev_losses[-1].item()))
+        return result
+
+    def record(self, **metrics):
+        import json
+        from pathlib import Path
+        with (Path(self.cfg.work_dir) / f"planning-{self.cfg.rank}.jsonl").open("a") as out:
+            print(json.dumps(metrics, allow_nan=False), file=out)
