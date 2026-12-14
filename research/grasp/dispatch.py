@@ -62,7 +62,7 @@ def main():
         if pending:
             for card in probe()["gpus"]:
                 gpu = card["index"]
-                if gpu not in range(4, 10) or not pending or gpu in active or not card["idle"] or not card["name"].endswith("RTX 3090"):
+                if gpu not in range(6, 10) or not pending or gpu in active or not card["idle"] or not card["name"].endswith("RTX 3090"):
                     continue
                 if allowed is not None and not {str(gpu), card["uuid"]}.intersection(allowed.split(",")):
                     continue

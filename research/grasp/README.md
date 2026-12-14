@@ -14,12 +14,12 @@
 
 ```bash
 PYTHONPATH=jepa-wms python research/grasp/test_grasp.py
-CUDA_VISIBLE_DEVICES=4 bash research/grasp/run.sh pusht dino-wm --planner grasp --smoke
-CUDA_VISIBLE_DEVICES=5 bash research/grasp/run.sh metaworld jepa-wm --variant reach-wall --planner grasp
+CUDA_VISIBLE_DEVICES=6 bash research/grasp/run.sh pusht dino-wm --planner grasp --smoke
+CUDA_VISIBLE_DEVICES=7 bash research/grasp/run.sh metaworld jepa-wm --variant reach-wall --planner grasp
 python research/grasp/dispatch.py /data3/zhangrongzhou/world-model/grasp/v1
 python research/grasp/report.py /data3/zhangrongzhou/world-model/grasp/v1
 ```
 
-调度器只在 4–9 号空闲 RTX 3090 上补位，PointMaze 限于其中 4–7 号。每组单卡。Push-T、PointMaze、Wall 各 96 局，Reach 和 Reach-Wall 各 48 局，每个任务分别运行两种模型。重启调度器时跳过完成组。未完成组从头重跑。冒烟模式仅两步联合更新和一步同步。
+调度器只在 6–9 号空闲 RTX 3090 上补位，PointMaze 限于其中 6–7 号。每组单卡。Push-T、PointMaze、Wall 各 96 局，Reach 和 Reach-Wall 各 48 局，每个任务分别运行两种模型。重启调度器时跳过完成组。未完成组从头重跑。冒烟模式仅两步联合更新和一步同步。
 
 planning-0.jsonl 按调用记录观测编码至动作返回 CPU 的同步墙钟秒数、峰值分配字节数和逐局成败。目标编码、环境交互与输出视频耗时不计入规划延迟。报告按规划调用计算 p50/p95，按环境局数统计成功率。
