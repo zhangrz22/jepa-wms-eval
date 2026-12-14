@@ -128,7 +128,10 @@ def main():
     parser.add_argument("--tokens", type=int, default=128)
     parser.add_argument("--anchors", type=float, default=0.0, help="Fraction of COSTGRAD slots for coverage")
     parser.add_argument("--diagnose", action="store_true", help="Check sparse predictions on the first observation")
+    parser.add_argument("--audit-ranks", action="store_true", help="Diagnose initial candidate pools only")
     args = parser.parse_args()
+    if args.audit_ranks and (args.selector != "costgrad" or args.gpus != 1 or args.smoke):
+        parser.error("Rank audit requires single GPU COSTGRAD without smoke")
     if not 0 <= args.anchors < 1 or ((args.anchors or args.diagnose) and args.selector != "costgrad"):
         parser.error("Use --selector costgrad with 0 <= anchors < 1")
     if args.selector and (args.dataset in ("robocasa", "franka") or not 1 <= args.tokens <= 256):
@@ -154,7 +157,7 @@ def main():
         return
     if args.selector:
         cfg["token_eval"] = dict(method=args.selector, k=256 if args.selector == "full" else args.tokens,
-                                 anchors=args.anchors, diagnose=args.diagnose)
+                                 anchors=args.anchors, diagnose=args.diagnose, audit_ranks=args.audit_ranks)
     if args.smoke:
         cfg["meta"]["quick_debug"] = True
     folder = Path(os.environ["JEPAWM_LOGS"]) / args.dataset / args.model / datetime.now().strftime("%Y%m%d-%H%M%S-%f")

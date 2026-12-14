@@ -497,6 +497,11 @@ class PlanEvaluator:
                 x["visual"] = x["visual"][-agent.model.tubelet_size_enc :]
         agent.set_goal(prepare_obs(agent.cfg.task_specification.obs, goal_obs))
 
+        if cfg.get("token_eval", {}).get("audit_ranks"):
+            from .costgrad import diagnose
+            obs = prepare_obs(agent.cfg.task_specification.obs, init_obs).to(agent.device).unsqueeze(0)
+            diagnose(agent, agent.model.encode(obs, act=True), episode=int(ep))
+            return
         if cfg.logging.optional_plots and cfg.task_specification.goal_source in ["dset", "expert"]:
             expert_video_path = str(vis_work_dir / f"expert_video")
             self.ep_expert_frameslist = [x["visual"] for x in expert_obses]

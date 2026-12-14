@@ -128,19 +128,22 @@ def timed_plan(agent, obs, steps_left):
 
 
 @torch.no_grad()
-def diagnose(agent, z):
+def diagnose(agent, z, episode=None):
     """Compare identical action pools. Never advance the planner or selector RNG."""
     model, planner = agent.model, agent.planner
     wm = model.model
     pred = wm.predictor
     device = visual(z).device
-    rng = torch.Generator(device=device).manual_seed(123)
+    rng = torch.Generator(device=device).manual_seed(123 + (episode or 0))
     actions = torch.randn(planner.horizon, 64, model.action_dim, device=device, generator=rng) * planner.var_scale
     actions[:, 0] = 0
     target = agent.objective.target_enc
     dense = model.unroll(z, actions)
     full_cost = agent.objective(dense, actions)
-    for k, anchors in [(128, 0.), (128, .8), (160, 0.), (192, 0.), (224, 0.), (240, 0.)]:
+    settings = [(128, 0.), (128, .8), (160, 0.), (192, 0.), (224, 0.), (240, 0.)]
+    if episode is not None:
+        settings = [(128, 0.), (240, 0.)]
+    for k, anchors in settings:
         ids = probe(model, z, target, k, anchors, torch.Generator().manual_seed(agent.cfg.local_seed))
         with compressed(wm, ids, model.ctxt_window):
             approx = model.unroll(subset(z, ids), actions)
@@ -173,5 +176,10 @@ def diagnose(agent, z):
             return float(torch.corrcoef(ranks.float())[0, 1])
 
         overlap = torch.isin(cost.argsort()[:10], full_cost.argsort()[:10]).sum().item()
-        print("DIAG", json.dumps(dict(k=k, anchors=anchors, masked_error=errors, rho=rho(cost),
-                                     oracle_rho=rho(oracle), overlap=overlap)), flush=True)
+        metrics = dict(k=k, anchors=anchors, masked_error=errors, rho=rho(cost),
+                       oracle_rho=rho(oracle), overlap=overlap)
+        if episode is None:
+            print("DIAG", json.dumps(metrics), flush=True)
+        else:
+            with (Path(agent.cfg.work_dir) / "rank_audit.jsonl").open("a") as stream:
+                print(json.dumps(dict(episode=episode, **metrics), allow_nan=False), file=stream)

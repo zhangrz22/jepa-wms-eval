@@ -196,6 +196,12 @@ def main_distributed_episodes_eval(cfg: dict, model=None, dset=None, preprocesso
     # The multitask wrapper allows to iterate over the task-specific envs
     env = make_env(cfg)
     evaluator = PlanEvaluator(cfg, agent)
+    if cfg.get("token_eval", {}).get("audit_ranks"):
+        agent.model.requires_grad_(False)
+        for task_idx, episodes in zip(cfg.task_indices, cfg.episodes_per_task):
+            for ep in episodes:
+                evaluator.eval(cfg, agent, env, task_idx=task_idx, ep=ep)
+        return
     results = dict()
     processed_episodes = set()
     for task_pos, (task_idx, episodes) in enumerate(zip(cfg.task_indices, cfg.episodes_per_task)):
