@@ -1,0 +1,35 @@
+{
+  "recommendation": null,
+  "methods": [
+    {
+      "method": "spectral150",
+      "base_gate": false,
+      "preserves_branch_results": false,
+      "worst_median_speedup": 12.536388089358415
+    },
+    {
+      "method": "spectral300",
+      "base_gate": true,
+      "preserves_branch_results": false,
+      "worst_median_speedup": 7.427526534464414
+    },
+    {
+      "method": "rescue",
+      "base_gate": false,
+      "preserves_branch_results": false,
+      "worst_median_speedup": 5.1357116411151305
+    },
+    {
+      "method": "reuse12",
+      "base_gate": false,
+      "preserves_branch_results": false,
+      "worst_median_speedup": 0.9888703975076834
+    },
+    {
+      "method": "spectrum",
+      "base_gate": false,
+      "preserves_branch_results": false,
+      "worst_median_speedup": 0.3653106118351721
+    }
+  ]
+}
