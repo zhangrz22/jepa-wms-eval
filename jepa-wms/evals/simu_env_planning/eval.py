@@ -252,6 +252,8 @@ def main_distributed_episodes_eval(cfg: dict, model=None, dset=None, preprocesso
                 continue  # Skip duplicate dummy episodes logging
             processed_episodes.add((task_idx, ep))
             ep_rewards.append(ep_reward)
+            if cfg.planner.planner_name == "grasp":
+                agent.record(episode=int(ep), success=float(success), seconds=episode_end_time - episode_start_time)
             ep_successes.append(success)
             ep_expert_successes.append(expert_success)
             ep_success_dists.append(success_dist)

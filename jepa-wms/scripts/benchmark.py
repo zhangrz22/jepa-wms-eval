@@ -124,6 +124,7 @@ def main():
     parser.add_argument("--smoke", action="store_true", help="single-GPU quick_debug integration run")
     parser.add_argument("--variant", help="run one released task variant")
     parser.add_argument("--gpus", type=int, default=1)
+    parser.add_argument("--planner", choices=["cem", "grasp"], default="cem")
     args = parser.parse_args()
     if args.gpus < 1:
         parser.error("--gpus must be positive")
@@ -141,6 +142,12 @@ def main():
         devices = select_devices(args.gpus)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Preflight failed: {exc}\n")
+    if args.planner == "grasp":
+        if args.dataset in ("robocasa", "franka"):
+            parser.error("GRASP supports the single-view DINO-WM and JEPA-WM benchmarks")
+        cfg["planner"].update(yaml.safe_load((BASE / "research/grasp/planner.yaml").read_text()))
+        if args.smoke:
+            cfg["planner"].update(opt_steps=2, gd_interval=2, gd_opt_steps=1)
     if args.check:
         print(f"Local requirements found; idle GPUs: {devices}")
         return

@@ -55,6 +55,9 @@ class GC_Agent:
                 decode_unroll=self.model.decode_unroll,
                 **self.cfg.planner,
             )
+        elif self.cfg.planner.planner_name == "grasp":
+            from .planning.grasp import GRASPPlanner
+            self.planner = GRASPPlanner(self.model, self.cfg.planner, self.local_gpu_generator)
         elif self.cfg.planner.planner_name == "cem":
             self.planner = CEMPlanner(
                 unroll=self.model.unroll,
@@ -172,9 +175,24 @@ class GC_Agent:
             obs = obs.to(self.device, non_blocking=True).unsqueeze(0)
         elif self.cfg.task_specification.obs == "rgb_state":
             obs = obs.to(self.device, non_blocking=True).unsqueeze(0)
+        if self.cfg.planner.planner_name == "grasp":
+            import time
+            torch.cuda.synchronize()
+            torch.cuda.reset_peak_memory_stats()
+            start = time.perf_counter()
         z = self.model.encode(obs, act=True)
         a = self.plan(
             z,
             steps_left=steps_left,
         )
-        return a.cpu()
+        result = a.cpu()
+        if self.cfg.planner.planner_name == "grasp":
+            torch.cuda.synchronize()
+            self.record(plan_s=time.perf_counter() - start, peak_bytes=torch.cuda.max_memory_allocated())
+        return result
+
+    def record(self, **metrics):
+        import json
+        from pathlib import Path
+        with (Path(self.cfg.work_dir) / f"planning-{self.cfg.rank}.jsonl").open("a") as out:
+            print(json.dumps(metrics, allow_nan=False), file=out)
