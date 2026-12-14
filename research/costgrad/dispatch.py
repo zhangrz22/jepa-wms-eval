@@ -39,7 +39,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
     parser.add_argument("--methods", nargs="+", choices=["costgrad", "full", "random"],
-                        default=["costgrad", "full", "random"])
+                        default=["costgrad"])
     args = parser.parse_args()
     root = args.root.resolve()
     root.mkdir(exist_ok=True, parents=True)

@@ -22,7 +22,7 @@ python -u research/costgrad/dispatch.py "$root"
 python research/costgrad/report.py "$root"
 ```
 
-不传 --selector 使用原评测入口。--selector full 启用同口径计时。调度默认依次排入三种方法各十组，单独运行可加 --methods costgrad。每 15 秒检查 GPU，一张空闲 3090 运行一组，PointMaze 仅使用编号 0–7。支持 CUDA_VISIBLE_DEVICES。失败组记录 failed，其他组继续。进程退出后用同一目录重跑跳过 done，未完成的组从头开始。不同代码版本应使用独立目录。
+不传 --selector 使用原评测入口。--selector full 启用同口径计时。调度默认仅运行 COSTGRAD 十组。Full 和 Random 需要显式指定 --methods。每 15 秒检查 GPU，一张空闲 3090 运行一组，PointMaze 仅使用编号 0–7。支持 CUDA_VISIBLE_DEVICES。失败组记录 failed，其他组继续。进程退出后用同一目录重跑跳过 done，未完成的组从头开始。不同代码版本应使用独立目录。
 
 ## 协议与指标
 
@@ -36,3 +36,17 @@ python research/costgrad/report.py "$root"
 每组保留 run.log、配置、eval.csv 及 planning-0.jsonl。单次计时从当前观测编码到动作回到 CPU，含梯度探测、索引和 CEM，两端同步 CUDA。目标编码、环境执行、视频输出和首次一致性检查在计时外。显存为 PyTorch 峰值分配。附录 K 的 2.60 倍来自 H100 上 Wall 分项测试，口径不同。
 
 报告按规划调用统计 p50/p95，按局号配对成功与失败，给出未校正的双侧精确 McNemar 检验。每组加速比为对应 Full 或 Random 的 p50 除以 COSTGRAD 的 p50。显著性不足不能证明成功率无损。
+
+## 零成功率排查
+
+原版用 128 个最高梯度位置。保留原版，另测两个变化，均不更改成功判据、种子或搜索预算。
+
+- 增加空间上下文。Push-T × DINO-WM 用 --tokens 224，Reach-Wall × JEPA-WM 用 --tokens 192。
+- 按论文附录 I 的 anchor mixing 使用 --tokens 128 --anchors 0.8。保留前 26 个位置，其余 102 个位置从剩余位置无放回抽样，使用独立生成器。此变体应单独标注。
+
+在下列命令后追加 --diagnose --smoke，可在首个观测上比较选点策略。诊断不运行完整的对照评测。64 条共同动作序列用于比较完整代价和稀疏代价的 Spearman 排序相关性及前十重合数。oracle_rho 使用完整预测，只在打分时选点。masked_error 使用前四条动作比较压缩预测和在完整网格上屏蔽未选注意力键的预测，报告相对 L2 误差。单个观测的结果仅用于选择待测设置。正式运行时关闭诊断。
+
+```bash
+bash research/costgrad/run.sh pusht dino-wm --selector costgrad --tokens 224
+bash research/costgrad/run.sh metaworld jepa-wm --variant reach-wall --selector costgrad --tokens 192
+```

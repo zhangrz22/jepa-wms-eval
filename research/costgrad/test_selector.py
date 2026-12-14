@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import torch
 from tensordict import TensorDict
 
-from evals.simu_env_planning.planning.costgrad import compressed, probe, subset
+from evals.simu_env_planning.planning.costgrad import compressed, probe, select, subset
 
 
 class SelectorTests(unittest.TestCase):
@@ -31,6 +31,19 @@ class SelectorTests(unittest.TestCase):
         self.assertEqual(ids.tolist(), [33, 49])
         self.assertEqual(subset(z, ids)["proprio"].flatten().tolist(), [33, 49])
         self.assertEqual(subset(goal, ids).flatten().tolist(), [0, 3])
+
+    def test_anchor_mix(self):
+        scores = torch.arange(256, dtype=torch.float)
+        rng = torch.Generator().manual_seed(1)
+        state = rng.get_state()
+        pure = select(scores, 128, 0., rng)
+        self.assertTrue(torch.equal(pure, torch.arange(128, 256)))
+        self.assertTrue(torch.equal(state, rng.get_state()))
+        ids = select(scores, 128, .8, rng)
+        self.assertEqual(ids.unique().numel(), 128)
+        self.assertTrue(torch.equal(ids[-26:], torch.arange(230, 256)))
+        self.assertTrue(torch.equal(ids, select(scores, 128, .8, torch.Generator().manual_seed(1))))
+        self.assertTrue(torch.equal(select(scores, 256, .8, rng), torch.arange(256)))
 
     def test_sparse_positions_and_cleanup(self):
         for arch in ["AdaLN", "dino_wm"]:

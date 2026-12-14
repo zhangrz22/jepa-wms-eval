@@ -27,7 +27,7 @@ def subset(z, ids):
 
 
 @torch.enable_grad()
-def probe(model, z, target, k):
+def probe(model, z, target, k, anchors=0., generator=None):
     """Algorithm 1 and Appendix B. Use normalized zeros before the learned encoders."""
     x = visual(z)[:, -1:].detach().requires_grad_()
     wm = model.model
@@ -41,7 +41,17 @@ def probe(model, z, target, k):
     scores = grad.float().flatten(3, 4).square().sum((0, 1, 2, 4))
     if not torch.isfinite(scores).all() or scores.max() == 0:
         raise ValueError("Invalid COSTGRAD probe")
-    return scores.topk(k).indices.sort().values
+    return select(scores, k, anchors, generator)
+
+
+def select(scores, k, anchors, generator):
+    n = min(k - 1, round(k * anchors))
+    if not n:
+        return scores.topk(k).indices.sort().values
+    order = scores.argsort(descending=True)
+    top, rest = order[:k - n], order[k - n:]
+    sample = torch.randperm(len(rest), generator=generator)[:n].to(order.device)
+    return torch.cat((top, rest[sample])).sort().values
 
 
 @contextmanager
@@ -90,6 +100,8 @@ def timed_plan(agent, obs, steps_left):
             for key in (["visual", "proprio"] if isinstance(dense, TensorDict) else [None]):
                 a, b = (dense[key], sparse[key]) if key else (dense, sparse)
                 torch.testing.assert_close(a, b.reshape_as(a), rtol=1e-4, atol=1e-5)
+            if cfg.get("diagnose"):
+                diagnose(agent, initial)
             del dense, sparse, a, b, initial
             print("COSTGRAD all-token rollout parity passed", flush=True)
     torch.cuda.synchronize()
@@ -101,7 +113,7 @@ def timed_plan(agent, obs, steps_left):
     with ExitStack() as stack:
         if cfg.method != "full":
             if cfg.method == "costgrad":
-                ids = probe(model, z, target, cfg.k)
+                ids = probe(model, z, target, cfg.k, cfg.get("anchors", 0.), agent.selection_rng)
             else:
                 ids = torch.randperm(256, generator=agent.selection_rng)[:cfg.k].sort().values.to(visual(z).device)
             z = subset(z, ids)
@@ -111,5 +123,55 @@ def timed_plan(agent, obs, steps_left):
         actions = agent.plan(z, steps_left=steps_left).cpu()
     torch.cuda.synchronize()
     record(agent, plan_s=perf_counter() - start, peak_bytes=torch.cuda.max_memory_allocated(),
-           method=cfg.method, tokens=cfg.k)
+           method=cfg.method, tokens=cfg.k, anchors=cfg.get("anchors", 0.))
     return actions
+
+
+@torch.no_grad()
+def diagnose(agent, z):
+    """Compare identical action pools. Never advance the planner or selector RNG."""
+    model, planner = agent.model, agent.planner
+    wm = model.model
+    pred = wm.predictor
+    device = visual(z).device
+    rng = torch.Generator(device=device).manual_seed(123)
+    actions = torch.randn(planner.horizon, 64, model.action_dim, device=device, generator=rng) * planner.var_scale
+    actions[:, 0] = 0
+    target = agent.objective.target_enc
+    dense = model.unroll(z, actions)
+    full_cost = agent.objective(dense, actions)
+    for k, anchors in [(128, 0.), (128, .8), (160, 0.), (192, 0.), (224, 0.), (240, 0.)]:
+        ids = probe(model, z, target, k, anchors, torch.Generator().manual_seed(agent.cfg.local_seed))
+        with compressed(wm, ids, model.ctxt_window):
+            approx = model.unroll(subset(z, ids), actions)
+        with ExitStack() as stack:
+            stack.callback(setattr, agent.objective, "target_enc", target)
+            agent.objective.target_enc = subset(target, ids)
+            cost = agent.objective(approx, actions)
+            oracle = agent.objective(subset(dense, ids), actions)
+        # Independent dense reference: remove only the discarded keys from attention.
+        frames = torch.arange(model.ctxt_window, device=device).repeat_interleave(256)
+        keep = torch.zeros(256, dtype=torch.bool, device=device)
+        keep[ids] = True
+        mask = (frames[:, None] >= frames[None, :]) & keep.repeat(model.ctxt_window)[None, :]
+        with ExitStack() as stack:
+            if wm.pred_type == "AdaLN":
+                stack.callback(setattr, pred, "attn_mask", pred.attn_mask)
+                pred.attn_mask = mask
+            else:
+                for attn, _ in pred.transformer.layers:
+                    attn.active_mask = mask
+                    stack.callback(delattr, attn, "active_mask")
+            reference = subset(model.unroll(z, actions[:, :4]), ids)
+        errors = {}
+        for key in ("visual", "proprio"):
+            expected = reference[key]
+            errors[key] = float((approx[key][:, :4] - expected).norm() / expected.norm().clamp_min(1e-8))
+
+        def rho(values):
+            ranks = torch.stack([v.argsort().argsort() for v in (full_cost, values)])
+            return float(torch.corrcoef(ranks.float())[0, 1])
+
+        overlap = torch.isin(cost.argsort()[:10], full_cost.argsort()[:10]).sum().item()
+        print("DIAG", json.dumps(dict(k=k, anchors=anchors, masked_error=errors, rho=rho(cost),
+                                     oracle_rho=rho(oracle), overlap=overlap)), flush=True)
