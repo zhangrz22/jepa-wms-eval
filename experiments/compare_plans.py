@@ -12,11 +12,10 @@ import yaml
 
 if __package__:
     from . import paired_eval as ev
+    from .main_method import MW_TASKS, resolve_arms
 else:
     import paired_eval as ev
-
-
-MW_TASKS = {"mw_reach_ep48": "reach", "mw_reach_wall_ep48": "reach-wall"}
+    from main_method import MW_TASKS, resolve_arms
 
 
 def specs_for(cfg, model):
@@ -184,15 +183,17 @@ def main():
                         default="dev21")
     parser.add_argument("--shard", default="0/1")
     parser.add_argument("--arms", nargs="+", default=["base", "v31", "elite"],
-                        help="Arms include base, icem_ref, spectral300, spectral150, spectral300_reuse, "
+                        help="main selects the current strong reference. Other arms include base, icem_ref, "
+                             "spectral300, spectral150, spectral300_reuse, "
                              "spectral150_reuse and the Push-T controls fixed16, reuse12, spectrum")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--exclusive", action="store_true", help="Stop if a different compute job joins the selected GPU")
     parser.add_argument("--resume-from", type=Path, help="Copy verified prefix from another directory")
     parser.add_argument("--check-first", type=int, help="Require early handoff on this dev episode before continuing")
     args = parser.parse_args()
+    args.arms = resolve_arms(args.arms, args.model, args.split)
     if len(set(args.arms)) != len(args.arms):
-        parser.error("--arms must be distinct")
+        parser.error("--arms must be distinct after resolving main")
     if args.exclusive:
         from pusht_gpu_utils import probe
         uuid = os.environ["CUDA_VISIBLE_DEVICES"]

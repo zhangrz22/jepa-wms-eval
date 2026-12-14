@@ -7,6 +7,7 @@ import torch
 from tensordict import TensorDict
 
 from compare_plans import check_icem_budget, ev, reach_controls, search_budget, specs_for
+from main_method import resolve_arms
 import paired_eval_mw as mw
 from omegaconf import OmegaConf
 from paired_eval_mw import damp_reach_actions, parse_spec as parse_mw_spec
@@ -24,6 +25,23 @@ def planner_for(spec):
 class SharedSearchTest(unittest.TestCase):
     def setUp(self):
         self.specs = specs_for(SimpleNamespace(action_ratio=5), "dino-wm")
+
+    def test_main_resolves_to_published_spec_before_logging(self):
+        cases = (("dino-wm", "val96_seed1_r8", "spectral300"),
+                 ("dino-wm", "main96", "spectral300"),
+                 ("jepa-wm", "val96_seed1_r8", "spectral150"),
+                 ("dino-wm", "mw_reach_ep48", "guide_spectral"),
+                 ("jepa-wm", "mw_reach_wall_ep48", "guide_spectral"))
+        for model, split, name in cases:
+            with self.subTest(model=model, split=split):
+                arms = resolve_arms(["base", "main", "icem_ref"], model, split)
+                self.assertEqual(arms, ["base", name, "icem_ref"])
+                self.assertEqual(resolve_arms(arms, model, split), arms)
+                specs = specs_for(SimpleNamespace(action_ratio=5), model)
+                if split.startswith("mw_"):
+                    specs.update(reach_controls(specs))
+                config = Path(__file__).with_name("configs") / f"{name}.json"
+                self.assertEqual(specs[arms[1]], ev.parse_spec(config.read_text()))
 
     def test_published_configs_match_the_evaluated_arms(self):
         for model in ("dino-wm", "jepa-wm"):
