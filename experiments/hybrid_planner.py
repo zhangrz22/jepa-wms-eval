@@ -319,6 +319,9 @@ class HybridCEMAdamPlanner(CEMPlanner):
         cached_candidates = 0
         adam_k = int(cfg.get("adam_k", 16))
         adam_steps = int(cfg.get("adam_steps", 14))
+        # A fixed exit for matched-prefix controls. Keep the cosine schedule
+        # tied to the original horizon, including when stopping at step zero.
+        adam_cut = cfg.get("adam_cut")
         adam_lr_min_ratio = float(cfg.get("adam_lr_min_ratio", 0.1))
         adam_beta1 = float(cfg.get("adam_beta1", 0.9))
         adam_beta2 = float(cfg.get("adam_beta2", 0.99))
@@ -559,6 +562,9 @@ class HybridCEMAdamPlanner(CEMPlanner):
                         trace["steps"].append((time.perf_counter(), best_cost, best_action,
                                                slot0_best_cost, slot0_best_action, costs_det.clone()))
                     if not need_grad:
+                        break
+                    if step == adam_cut:
+                        stop_reason = f"adam_cut_at_{step}"
                         break
 
                     if remaining_refine:

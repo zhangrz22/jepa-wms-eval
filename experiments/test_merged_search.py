@@ -42,8 +42,7 @@ class SharedSearchTest(unittest.TestCase):
         record = replay_trace(planner, trace, meta, 100., forced, lambda a: a.tolist())
         for t, cut in enumerate(record["cuts"]):
             for ratio in (0., .45, .001):
-                p, out = run(adam_early_stop=True, adam_min_steps=t, adam_rel_tol=1e6,
-                             adam_patience=1, restart_plateau_ratio=ratio)
+                p, out = run(adam_cut=t, restart_plateau_ratio=ratio)
                 retry = ratio > 0 and cut["cost"] > ratio * record["first"]
                 win = retry and record["retry_cost"] < cut["cost"]
                 self.assertEqual(p.last_plan_meta["adam_steps_run"], t + 10 * retry)
