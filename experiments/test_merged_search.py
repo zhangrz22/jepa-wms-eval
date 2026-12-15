@@ -76,6 +76,22 @@ class SharedSearchTest(unittest.TestCase):
         torch.testing.assert_close(torch.tensor(features(*(17*x for x in raw))),
                                    torch.tensor(fitted["gate_inputs"]))
 
+    def test_midpoint_strictly_protects_the_mean_seed(self):
+        # A global cost of .1 alone cannot trigger the exit at a .25 limit.
+        for center, steps in ((.1, 5), (.25, 10), (.3, 10)):
+            spec = dict(self.specs["spectral300"], dtype="fp32", midpoint_limit=.25)
+            p = planner_for(spec)
+            p.unroll = lambda z, act_suffix: act_suffix
+            p._eval_costs = lambda z, actions, fp32_obj: torch.ones(actions.shape[1])
+            def cost(pred, act, keepdims=False):
+                values = torch.full((8,), center)
+                values[1] = .1
+                return values + 0 * pred.mean((0, 2))
+            p.set_objective(cost)
+            p.plan(torch.zeros(1))
+            self.assertAlmostEqual(p.last_plan_meta["midpoint_ratio"], center)
+            self.assertEqual(p.last_plan_meta["adam_steps_run"], steps)
+
     def test_main_resolves_to_published_spec_before_logging(self):
         cases = (("dino-wm", "val96_seed1_r8", "spectral300"),
                  ("dino-wm", "main96", "spectral300"),

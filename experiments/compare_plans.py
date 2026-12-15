@@ -202,7 +202,7 @@ def main():
     parser.add_argument("--arms", nargs="+", default=["base", "v31", "elite"],
                         help="main selects the current strong reference. Other arms include base, icem_ref, "
                              "record_refine, progress, remaining_refine, adaptive_handoff, adaptive_refine, "
-                             "adaptive_both, selective_restart, calibrated (Push-T with gates.json), "
+                             "adaptive_both, selective_restart, calibrated, guarded5 (Push-T with gates.json), "
                              "spectral300, spectral150, spectral300_reuse, "
                              "spectral150_reuse and the Push-T controls fixed16, reuse12, spectrum")
     parser.add_argument("--out", type=Path, required=True)
@@ -266,12 +266,14 @@ def main():
         specs.update(reach_controls(specs))
     reference = resolve_arms(["main"], args.model, args.split)[0]
     specs.update(progress_controls(specs[reference]))
-    if "calibrated" in args.arms:
+    if {"calibrated", "guarded5"}.intersection(args.arms):
         if task:
             parser.error("The calibrated restart requires a Push-T reference with retries")
         fitted = json.loads((manifest.parent.parent / "gates.json").read_text())
         gate = fitted["rankers"][fitted["chosen"]]["gate"]
         specs["calibrated"] = dict(specs[reference], restart_gate=gate)
+        if "guarded5" in args.arms:
+            specs["guarded5"] = dict(specs[reference], midpoint_limit=fitted["midpoint"]["limit"])
     specs = {tag: specs[tag] for tag in args.arms}
     if task and any(spec.get("planner_type") == "icem" for spec in specs.values()):
         parser.error("The original iCEM interventions assume 2D Push-T actions")

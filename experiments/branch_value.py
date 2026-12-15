@@ -98,6 +98,18 @@ def priority(delta, n):
     return (0, min(delta), sum(delta), -n)
 
 
+def midpoint(rows):
+    ratios = np.array([r["cuts"][5]["center"] / r["first"] for r in rows])
+    missed = np.array([outcome(r, 10, original(r)) and not outcome(r, 5, original(r, 5)) for r in rows])
+    folds = np.array([r["episode"]["ep_id"] % 5 for r in rows])
+    def boundary(mask):
+        return float(ratios[mask & missed].min(initial=.45))
+    limits = [boundary(folds != i) for i in range(5)]
+    held = ratios < np.array(limits)[folds]
+    return dict(limit=boundary(np.ones(len(rows), dtype=bool)), examples=int(missed.sum()),
+                fold_limits=limits, oof_stopped=int(held.sum()), oof_missed=int((held & missed).sum()))
+
+
 def calibrate(rows):
     x = np.array([inputs(r) for r in rows])
     fail = np.array([1 - outcome(r, 10, False) for r in rows])
@@ -132,7 +144,7 @@ def calibrate(rows):
                             oof_delta=changes[n].tolist(), oof_retries=by_model[ranked[:n]].sum(0).tolist())
     winner = max(RANKERS, key=lambda a: priority(models[a]["oof_delta"], models[a]["retries"]))
     return dict(models=list(MODELS), n=len(rows), reference_retries=limit, reference_gain=base.tolist(),
-                rankers=models, chosen=winner)
+                rankers=models, chosen=winner, midpoint=midpoint(rows))
 
 
 def stopping_step(cuts, method):
@@ -183,6 +195,8 @@ def evaluate(rows, rules):
         result[str(method)] = describe(rows, steps, [original(r, t) for r, t in zip(rows, steps)], weights)
     for name, flag in [("none", False), ("all", True)]:
         result[name] = describe(rows, full, [flag] * n, weights)
+    steps = [5 if r["cuts"][5]["center"] / r["first"] < rules["midpoint"]["limit"] else 10 for r in rows]
+    result["guarded5"] = describe(rows, steps, [original(r, t) for r, t in zip(rows, steps)], weights)
     for name, item in rules["rankers"].items():
         gate = item["gate"]
         scores = [score(gate, inputs(r)) for r in rows]

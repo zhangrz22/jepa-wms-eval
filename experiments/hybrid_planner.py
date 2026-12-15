@@ -325,6 +325,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
         # A fixed exit for matched-prefix controls. Keep the cosine schedule
         # tied to the original horizon, including when stopping at step zero.
         adam_cut = cfg.get("adam_cut")
+        midpoint_limit = cfg.get("midpoint_limit")
+        midpoint_ratio = None
         adam_lr_min_ratio = float(cfg.get("adam_lr_min_ratio", 0.1))
         adam_beta1 = float(cfg.get("adam_beta1", 0.9))
         adam_beta2 = float(cfg.get("adam_beta2", 0.99))
@@ -569,6 +571,13 @@ class HybridCEMAdamPlanner(CEMPlanner):
                     if step == adam_cut:
                         stop_reason = f"adam_cut_at_{step}"
                         break
+                    if midpoint_limit is not None and step == adam_steps // 2 and iter0_min_cost > 0:
+                        # The neighborhood check returns either this winner
+                        # or the global best, which costs at most as much.
+                        midpoint_ratio = slot0_best_cost / iter0_min_cost
+                        if midpoint_ratio < midpoint_limit:
+                            stop_reason = f"adam_midpoint_at_{step}"
+                            break
 
                     if remaining_refine:
                         # The neighborhood check can return either the global or
@@ -921,6 +930,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
             self.last_plan_meta["cached_candidates"] = cached_candidates
         if adam_steps > 0 and adam_k > 0:
             self.last_plan_meta["pre_restart_cost"] = pre_restart_cost
+            if midpoint_ratio is not None:
+                self.last_plan_meta["midpoint_ratio"] = midpoint_ratio
             if gate_values is not None:
                 self.last_plan_meta.update(gate_score=gate_score, gate_inputs=gate_values,
                                            adam_initial_cost=step0_min_cost, before_check=before_check,
