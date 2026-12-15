@@ -12,30 +12,35 @@ import time
 from branch_study import ROOT, idle_card, save, summarize
 
 
-def recover(source, destination, split, model, arms, rank, total):
-    previous = source / split
+def recover(source, destination, split, model, arms, rank, total, *, label=None):
+    """Use a verified prefix, or start a not-yet-launched stage with source=None."""
+    folder = label or split
+    previous = source / folder if source is not None else None
     status = f"exit_{rank}"
     filename = f"plans_{rank}of{total}.jsonl"
     logname = f"run_{rank}.log"
     attempt = 0
     while True:
-        while not (previous / status).exists():
-            if previous == source / split and (source / "queue.exit").exists():
-                raise RuntimeError(f"Original job ended without a shard status: {previous / status}")
-            time.sleep(20)
-        if (previous / status).read_text().strip() == "0":
-            break
-        log = (previous / logname).read_text()
-        if not any(reason in log for reason in ("RuntimeError: Another process joined the GPU",
-                                                "RuntimeError: Expected one idle GPU selected by UUID")):
-            raise RuntimeError(f"Not a contention failure: {previous / logname}")
+        if previous is not None:
+            while not (previous / status).exists():
+                if source is not None and previous == source / folder and (source / "queue.exit").exists():
+                    raise RuntimeError(f"Original job ended without a shard status: {previous / status}")
+                time.sleep(20)
+            if (previous / status).read_text().strip() == "0":
+                break
+            log = (previous / logname).read_text()
+            if not any(reason in log for reason in ("RuntimeError: Another process joined the GPU",
+                                                    "RuntimeError: Expected one idle GPU selected by UUID")):
+                raise RuntimeError(f"Not a contention failure: {previous / logname}")
         attempt += 1
-        out = destination / f"retry_{rank}_{attempt}"
+        prefix = f"attempt_{folder}" if label else "retry"
+        out = destination / f"{prefix}_{rank}_{attempt}"
         out.mkdir()
         cmd = [sys.executable, "-u", str(ROOT / "experiments/compare_plans.py"), "--exclusive",
                "--model", model, "--split", split, "--shard", f"{rank}/{total}",
                "--out", str(out), "--arms", *arms]
-        if (previous / filename).exists():
+        has_prefix = previous is not None and (previous / filename).exists()
+        if has_prefix:
             cmd.extend(["--resume-from", str(previous)])
         with idle_card(True) as uuid, (out / logname).open("x") as stream:
             print(f"Retry {split} rank {rank}, attempt {attempt}", flush=True)
@@ -45,11 +50,11 @@ def recover(source, destination, split, model, arms, rank, total):
             rc = p.wait()
             (out / status).write_text(f"{rc}\n")
         # A preflight failure has no file. Retain the last verified prefix.
-        if rc and not (out / filename).exists() and (previous / filename).exists():
+        if rc and not (out / filename).exists() and has_prefix:
             shutil.copyfile(previous / filename, out / filename)
         previous = out
     for name in (filename, f"launch_{rank}.json", logname, status):
-        shutil.copy2(previous / name, destination / split / name)
+        shutil.copy2(previous / name, destination / folder / name)
     print(f"Accepted {split} rank {rank} from {previous}", flush=True)
 
 
