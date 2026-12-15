@@ -26,6 +26,31 @@ class SharedSearchTest(unittest.TestCase):
     def setUp(self):
         self.specs = specs_for(SimpleNamespace(action_ratio=5), "dino-wm")
 
+    def test_branch_replay_matches_real_exits_with_original_schedule(self):
+        from branch_replay import digest, replay_trace
+
+        def run(**controls):
+            spec = dict(self.specs["spectral300"], dtype="fp32", **controls)
+            p = planner_for(spec)
+            p.unroll = lambda z, act_suffix: act_suffix
+            p.set_objective(lambda pred, act, keepdims=False: .1 + (pred - .2).square().mean((0, 2)))
+            return p, p.plan(torch.zeros(1)).actions
+
+        trace = dict(steps=[])
+        planner, forced = run(branch_trace=trace)
+        meta = dict(planner.last_plan_meta, peak_vram_gb=0.)
+        record = replay_trace(planner, trace, meta, 100., forced, lambda a: a.tolist())
+        for t, cut in enumerate(record["cuts"]):
+            for ratio in (0., .45, .001):
+                p, out = run(adam_early_stop=True, adam_min_steps=t, adam_rel_tol=1e6,
+                             adam_patience=1, restart_plateau_ratio=ratio)
+                retry = ratio > 0 and cut["cost"] > ratio * record["first"]
+                win = retry and record["retry_cost"] < cut["cost"]
+                self.assertEqual(p.last_plan_meta["adam_steps_run"], t + 10 * retry)
+                self.assertEqual(p.last_plan_meta["pre_restart_cost"], cut["cost"])
+                self.assertEqual(digest(out.contiguous().numpy().tobytes()),
+                                 record["retry_action"] if win else cut["action"])
+
     def test_main_resolves_to_published_spec_before_logging(self):
         cases = (("dino-wm", "val96_seed1_r8", "spectral300"),
                  ("dino-wm", "main96", "spectral300"),

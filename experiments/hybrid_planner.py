@@ -287,6 +287,9 @@ class HybridCEMAdamPlanner(CEMPlanner):
 
     def _plan_once(self, z_init, steps_left):
         cfg = self.exp_cfg
+        # Opt-in diagnostic only. Hold detached winners by reference since each
+        # improvement allocates a new tensor. Never alter the update schedule.
+        trace = cfg.get("branch_trace")
         rescue_cfg = cfg.get("before_restart")
         rescue_rng = self.local_generator.get_state() if rescue_cfg else None
         rescue = None
@@ -393,6 +396,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
                 min_cost = float(cost_1d[min_idx].item())
                 if itr == 0:
                     iter0_min_cost = min_cost
+                    if trace is not None:
+                        trace["pool"] = cost_1d.detach().clone()
                     if median_restart:
                         initial_median = float(cost_1d.median().item())
                 if min_cost < best_cost:
@@ -550,6 +555,9 @@ class HybridCEMAdamPlanner(CEMPlanner):
                     elite_means.append(float(costs_det.mean().item()))
                     elite_stds.append(float(costs_det.std().item()))
 
+                    if trace is not None:
+                        trace["steps"].append((time.perf_counter(), best_cost, best_action,
+                                               slot0_best_cost, slot0_best_action, costs_det.clone()))
                     if not need_grad:
                         break
 
@@ -688,6 +696,9 @@ class HybridCEMAdamPlanner(CEMPlanner):
                         best_action = slot0_best_action
                         best_cost = slot0_best_cost
                         stop_reason = f"hybrid_v3_smooth_slot0_C{cem_iters_run}"
+                    if trace is not None:
+                        trace.update(noise=noise, z=z_init_det, primary=best_action,
+                                     neighborhood=float(neigh_costs.mean().item()))
 
             # V3.1 Dimensionless Plateau-Escape Restart:
             # Fires ONLY if best_cost / iter0_min_cost > restart_plateau_ratio (e.g. 0.45 -> trapped on plateau).
@@ -725,7 +736,11 @@ class HybridCEMAdamPlanner(CEMPlanner):
                         rescue_improved = True
                         stop_reason = "correlated_proposal"
                     cost_ratio = best_cost / max(abs(iter0_min_cost), 1e-6)
-                if cost_ratio > restart_ratio:
+                # The probe also observes retries the normal policy would skip.
+                # Its output is for replay only and never used as a deployment arm.
+                if cost_ratio > restart_ratio or trace is not None:
+                    if trace is not None:
+                        trace["retry_start"] = time.perf_counter()
                     did_restart = True
                     r_cem_iters = int(cfg.get("restart_cem_iters", 5))
                     r_adam_steps = int(cfg.get("restart_adam_steps", 10))
@@ -836,6 +851,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
                                 r_best_act = r_s0_act
                                 r_best_cost = r_s0_cost
 
+                    if trace is not None:
+                        trace.update(retry_end=time.perf_counter(), retry=r_best_act, retry_cost=r_best_cost)
                     if r_best_act is not None and r_best_cost < best_cost:
                         best_action = r_best_act
                         best_cost = r_best_cost
