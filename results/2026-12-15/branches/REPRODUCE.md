@@ -1,0 +1,52 @@
+# 复核分叉实验
+
+## 离线重算
+
+从仓库根目录执行，使用 Python 和 NumPy。保留 Python 断言。程序从每个分片重建训练规则，核对已冻结的阈值与系数，然后用冻结参数重算验证集的所有分叉、同预算排序和实测结果。训练集不用于报告泛化效果。
+
+```bash
+set -eo pipefail
+R=results/2026-12-15/branches
+OUT=$(mktemp -d)
+(cd results/2026-12-15 && sha256sum --quiet -c SHA256SUMS)
+OPENBLAS_NUM_THREADS=1 python experiments/branch_report.py "$R" --out "$OUT"
+cmp "$R/replay.csv" "$OUT/replay.csv"
+cmp "$R/summary.json" "$OUT/summary.json"
+```
+
+[分叉脚本](../../../experiments/branch_replay.py)记录每局的第一次精修、强制重启及模拟器回放结果。日志每一行对应一个模型和一个起点。相同动作只计一次，代价和时间均保留原始精度。
+
+- `episode`、`manifest_sha256`、`init_obs_sha256`、`goal_obs_sha256` 标识任务、种子及观测。重算时还核对两种模型使用的起始图像和目标。
+- `cuts[t]` 记录第 t 步的八个预测代价、全局与均值起点纪录、邻域均值、邻域检查后选定的代价与动作摘要。动作对应的实际成败、位置误差和角度误差在 `outcomes` 中。末步位置误差小于 20 且角度误差小于 20° 才记成功。
+- `retry_action` 和 `retry_cost` 为重启候选。开重启时只在它的代价更低时替换首次结果。原始规则是首次方案相对首轮最佳的代价比超过 0.45 时重启。动作和重启结果均从同一初始状态回放。
+- `forced_s` 计入首次搜索、完整精修、邻域检查及一次强制重启。其后才回放各个分叉。`tail_s` 是各步评分后到第 10 步评分后的时间差，`retry_s` 是强制重启的耗时。估算总时间为 `forced_s - tail_s - (1 - 是否重启) * retry_s`。计时点和记录动作本身也有开销。估算值只能用于同轨迹分析。
+- `live` 下的每一份 `plans_*.jsonl` 是独立测时，默认方法与两个候选方法轮换执行。逐局配对加速是两者耗时之比的中位数，累计节时为 1 减去两组总耗时之比。模拟器回放、目标编码和编译预热均不计时。首局接入检查只保留退出码。
+
+[离线分析脚本](../../../experiments/branch_value.py)使用以下方法名。整数表示首次精修停步位置。10 对应当前主方法。`record` 和 `remaining` 分别重放上一轮的连续 3 步未进展和按剩余步数提前结束。`none` 禁用重启，`all` 强制运行一次重启。`ratio` 只沿原代价比调整阈值，`risk` 预测首次规划失败风险，`value` 预测重启净收益。`guarded5` 使用训练分区确定的精修中点边界。带 `_matched` 的方法消费与同轮主方法相同的重启次数，需要先看完整批次的分数，只做排序诊断，不能作为在线速度。
+
+## 重跑计算
+
+先按仓库文档配置已发布的模型和环境。使用独占空闲的 RTX 5090，每个模型 4 个分片。运行前确保当前仓库路径对应 `JEPAWM_HOME`。本次分叉使用提交 `81ddb78`，重启规则在 `96b6c9e` 实现，追加的中点规则和最终实测使用 `246fad5`，两阶段均可用当前版本重跑。若要严格分开版本，请用各自版本的工作树，共用同一输出目录。
+
+```bash
+set -eo pipefail
+export JEPAWM_HOME="$PWD"
+export HF_HUB_OFFLINE=1 HF_DATASETS_OFFLINE=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 OMP_NUM_THREADS=4
+RUN="$JEPAWM_LOGS/branches_$(date +%Y%m%d_%H%M%S)"
+mkdir -p "$RUN/live"
+cp -r results/2026-12-15/branches/manifests "$RUN/"
+for model in dino-wm jepa-wm; do
+  "$JEPAWM_PYTHON" experiments/branch_replay.py "$RUN" --model "$model" --workers 4
+done
+python experiments/branch_value.py "$RUN" --fit-only
+for model in dino-wm jepa-wm; do
+  target="$RUN/live/$model"
+  mkdir "$target"
+  cp -r "$RUN/manifests" "$RUN/gates.json" "$target/"
+  "$JEPAWM_PYTHON" experiments/ablation_study.py "$target" --workers 4 \
+    --model "$model" --splits val96_seed1_r8 fresh84 --arms main calibrated guarded5
+done
+python experiments/branch_report.py "$RUN" --out "$RUN"
+```
+
+归档仅保留一份公共清单和参数，实测目录的重复副本不需要上传。GPU 重跑可能产生数值和计时波动。复核归档统计时使用已有日志即可。
