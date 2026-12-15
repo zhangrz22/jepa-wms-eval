@@ -218,6 +218,37 @@ class SharedSearchTest(unittest.TestCase):
                                   pools[-2][:, 1:7]), dim=1)
             torch.testing.assert_close(pools[-1][:, 0], expected.mean(1))
 
+    def test_relaxed_support_still_requires_a_fresh_plan_at_target(self):
+        for best, center, expected in ((4., 6., 2), (5., 6., 3), (4., 7., 3)):
+            spec = dict(self.specs["adaptive_handoff"], dtype="fp32", adam_steps=0, adam_k=0,
+                        restart_plateau_ratio=0., cem_iters_max=3)
+            planner = planner_for(spec)
+            def score(z, actions, fp32_obj):
+                costs = torch.full((300,), 10.)
+                if score.calls:
+                    costs[:3] = torch.tensor([center, best, 6.])
+                score.calls += 1
+                return costs
+            score.calls = 0
+            planner._eval_costs = score
+            planner.plan(torch.zeros(1))
+            self.assertEqual(planner.last_plan_meta["cem_iters"], expected)
+            self.assertEqual(planner.last_plan_meta["elite_handoff"], expected == 2)
+
+    def test_adaptive_adam_counts_terminal_score_and_protects_unsolved_plans(self):
+        for cost, steps in ((.4, 5), (.7, 10)):
+            spec = dict(self.specs["adaptive_refine"], dtype="fp32", restart_plateau_ratio=0.)
+            planner = planner_for(spec)
+            planner._eval_costs = lambda z, actions, fp32_obj: torch.ones(actions.shape[1])
+            planner.unroll = lambda z, act_suffix: act_suffix
+            planner.set_objective(lambda pred, act, keepdims=False: cost + 0 * pred.mean((0, 2)))
+            planner.plan(torch.zeros(1))
+            meta = planner.last_plan_meta
+            self.assertEqual(meta["adam_steps_run"], steps)
+            self.assertAlmostEqual(meta["pre_restart_cost"], cost)
+            self.assertEqual(meta["total_candidates"], search_budget(spec, meta) + 8 * (steps + 2))
+            self.assertEqual(meta["total_pred_steps"], 6 * meta["total_candidates"])
+
     def test_scaled_elite_count_and_cold_restart(self):
         spec = dict(self.specs["taper5_reuse"], dtype="fp32", restart_plateau_ratio=.01)
         planner = planner_for(spec)

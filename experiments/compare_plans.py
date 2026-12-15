@@ -64,6 +64,15 @@ def specs_for(cfg, model):
     refined = specs["adam_only"] = dict(single, smooth_check_sigma=0.0, smooth_check_k=0)
     specs["no_adam"] = dict(refined, adam_k=0, adam_steps=0)
     wide = specs["spectral300"]
+    # Keep one full target and use its geometric midpoint with 1 as the relaxed target.
+    target = wide["restart_plateau_ratio"]
+    early = specs["adaptive_handoff"] = dict(wide, handoff_elite_ratio=target ** .5,
+                                           handoff_best_ratio=target)
+    plateau = dict(adam_early_stop=True, adam_min_steps=4, adam_rel_tol=.01,
+                   adam_patience=2, adam_target_ratio=target)
+    specs["adaptive_refine"] = dict(wide, **plateau)
+    specs["adaptive_both"] = dict(early, **plateau)
+    specs["selective_restart"] = dict(wide, restart_plateau_ratio=target ** .5)
     for arm in ("no_restart", "adam_only", "no_adam", "no_gate"):
         specs["wide_" + arm] = dict(specs[arm], cem_samples=300, cem_elites=10)
     specs["taper"] = dict(wide, cem_post_iter_start=2, cem_post_iter_samples=150)
@@ -184,6 +193,7 @@ def main():
     parser.add_argument("--shard", default="0/1")
     parser.add_argument("--arms", nargs="+", default=["base", "v31", "elite"],
                         help="main selects the current strong reference. Other arms include base, icem_ref, "
+                             "adaptive_handoff, adaptive_refine, adaptive_both, selective_restart, "
                              "spectral300, spectral150, spectral300_reuse, "
                              "spectral150_reuse and the Push-T controls fixed16, reuse12, spectrum")
     parser.add_argument("--out", type=Path, required=True)

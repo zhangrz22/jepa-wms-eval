@@ -298,6 +298,7 @@ class HybridCEMAdamPlanner(CEMPlanner):
         handoff_std = cfg.get("handoff_std", None)
         handoff_rel_imp = cfg.get("handoff_rel_imp", None)
         elite_ratio = cfg.get("handoff_elite_ratio")
+        best_ratio = cfg.get("handoff_best_ratio")
         gate_min = int(cfg.get("handoff_elite_min", cem_iters_min))
         gate_rank = cfg.get("handoff_elite_rank")
         gate_mean = bool(cfg.get("handoff_require_mean", False))
@@ -318,6 +319,7 @@ class HybridCEMAdamPlanner(CEMPlanner):
         if not math.isfinite(loss_scale) or loss_scale <= 0:
             raise ValueError("adam_loss_scale must be finite and positive")
         adam_early_stop = bool(cfg.get("adam_early_stop", False))
+        adam_target = cfg.get("adam_target_ratio")
         adam_min_steps = int(cfg.get("adam_min_steps", 6))
         adam_rel_tol = float(cfg.get("adam_rel_tol", 0.005))
         adam_patience = int(cfg.get("adam_patience", 2))
@@ -438,7 +440,9 @@ class HybridCEMAdamPlanner(CEMPlanner):
                         score = elite_costs.max() if gate_rank is None else elite_costs[gate_rank - 1]
                     if gate_mean:
                         score = torch.maximum(score, cost_1d[0])
-                    if float(score.item()) <= float(elite_ratio) * iter0_min_cost:
+                    # The relaxed support threshold still requires one fresh plan at the full target.
+                    if ((best_ratio is None or min_cost <= best_ratio * iter0_min_cost)
+                            and float(score.item()) <= float(elite_ratio) * iter0_min_cost):
                         elite_handoff = True
                         break
                 prev_cem_best = best_cost
@@ -528,7 +532,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
                         break
 
                     # Adaptive Adam early stop on relative best-cost improvement
-                    if adam_early_stop and step >= adam_min_steps:
+                    if (adam_early_stop and step >= adam_min_steps and
+                            (adam_target is None or best_cost <= adam_target * iter0_min_cost)):
                         rel_imp = (prev_best - best_cost) / max(abs(prev_best), 1e-8)
                         if rel_imp < adam_rel_tol:
                             stale_streak += 1
@@ -653,6 +658,7 @@ class HybridCEMAdamPlanner(CEMPlanner):
             # V3.1 Dimensionless Plateau-Escape Restart:
             # Fires ONLY if best_cost / iter0_min_cost > restart_plateau_ratio (e.g. 0.45 -> trapped on plateau).
             restart_ratio = float(cfg.get("restart_plateau_ratio", 0.0))
+            pre_restart_cost = best_cost
             did_restart = False
             restart_improved = False
             # Gate plateau restart on cold replans only (warm-started replans already start at low iter0_min_cost).
@@ -842,6 +848,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
             self.last_plan_meta["spectral_steps"] = plan_length * cfg["cem_spectral_frames"]
         if reuse_fraction:
             self.last_plan_meta["cached_candidates"] = cached_candidates
+        if adam_steps > 0 and adam_k > 0:
+            self.last_plan_meta["pre_restart_cost"] = pre_restart_cost
         if cfg.get("record_gradient") and adam_steps_run:
             self.last_plan_meta.update(first_grad_norm=float(first_grad.norm()),
                                        first_grad_zero_frac=float((first_grad == 0).float().mean()),
