@@ -1,0 +1,187 @@
+[
+  {
+    "source": "pooled",
+    "target": "dino-wm",
+    "split": "oof",
+    "eligible": 106,
+    "slots": 69,
+    "actual_delta": -1,
+    "counts_by_delta": {
+      "-3": 2841974327377939703040000,
+      "-2": 4567458740428831665600000,
+      "-1": 2140436546985276015840000,
+      "0": 268674043554637156800000
+    },
+    "probability_at_least_actual": 0.24536333231985405
+  },
+  {
+    "source": "pooled",
+    "target": "dino-wm",
+    "split": "val96_seed1_r8",
+    "eligible": 54,
+    "slots": 36,
+    "actual_delta": 0,
+    "counts_by_delta": {
+      "-3": 9847379391150,
+      "-2": 32824597970500,
+      "-1": 36294626898810,
+      "0": 15708914743025,
+      "1": 2250829575120
+    },
+    "probability_at_least_actual": 0.185292694726657
+  },
+  {
+    "source": "pooled",
+    "target": "dino-wm",
+    "split": "fresh84",
+    "eligible": 50,
+    "slots": 35,
+    "actual_delta": 0,
+    "counts_by_delta": {
+      "0": 2250829575120
+    },
+    "probability_at_least_actual": 1.0
+  },
+  {
+    "source": "pooled",
+    "target": "jepa-wm",
+    "split": "oof",
+    "eligible": 91,
+    "slots": 56,
+    "actual_delta": 0,
+    "counts_by_delta": {
+      "-5": 58172418919518583680,
+      "-4": 498620733595873574400,
+      "-3": 1796373529952022676512,
+      "-2": 3567877581339510424128,
+      "-1": 4276950121476234959328,
+      "0": 3152883547322648485632,
+      "1": 1378850483366613766080,
+      "2": 319691811910440752640,
+      "3": 28727120454083251200
+    },
+    "probability_at_least_actual": 0.3236573333786956
+  },
+  {
+    "source": "pooled",
+    "target": "jepa-wm",
+    "split": "val96_seed1_r8",
+    "eligible": 51,
+    "slots": 34,
+    "actual_delta": -2,
+    "counts_by_delta": {
+      "-3": 4244421484512,
+      "-2": 6764546740941,
+      "-1": 3279780238032,
+      "0": 482320623240
+    },
+    "probability_at_least_actual": 0.7126530612244898
+  },
+  {
+    "source": "pooled",
+    "target": "jepa-wm",
+    "split": "fresh84",
+    "eligible": 46,
+    "slots": 28,
+    "actual_delta": 1,
+    "counts_by_delta": {
+      "-1": 265182149218,
+      "0": 993875954212,
+      "1": 1138723346642,
+      "2": 421171648758
+    },
+    "probability_at_least_actual": 0.5533596837944664
+  },
+  {
+    "source": "dino-wm",
+    "target": "jepa-wm",
+    "split": "oof",
+    "eligible": 90,
+    "slots": 65,
+    "actual_delta": 0,
+    "counts_by_delta": {
+      "-4": 609035061450816,
+      "-3": 3946863580051392,
+      "-2": 10502778875372784,
+      "-1": 14743174505243184,
+      "0": 11607918254556624,
+      "1": 5011942572196560,
+      "2": 1075112398039680,
+      "3": 87883847251200
+    },
+    "probability_at_least_actual": 0.3737094837935174
+  },
+  {
+    "source": "dino-wm",
+    "target": "jepa-wm",
+    "split": "val96_seed1_r8",
+    "eligible": 49,
+    "slots": 33,
+    "actual_delta": -2,
+    "counts_by_delta": {
+      "-2": 1503232609098,
+      "-1": 1503232609098,
+      "0": 341643774795
+    },
+    "probability_at_least_actual": 1.0
+  },
+  {
+    "source": "dino-wm",
+    "target": "jepa-wm",
+    "split": "fresh84",
+    "eligible": 45,
+    "slots": 29,
+    "actual_delta": -1,
+    "counts_by_delta": {
+      "-3": 63432274896,
+      "-2": 208797904866,
+      "-1": 243157053768,
+      "0": 113619113080,
+      "1": 17620076360
+    },
+    "probability_at_least_actual": 0.578999295278365
+  },
+  {
+    "source": "jepa-wm",
+    "target": "dino-wm",
+    "split": "oof",
+    "eligible": 106,
+    "slots": 72,
+    "actual_delta": 0,
+    "counts_by_delta": {
+      "-2": 7836326270343583740000,
+      "-1": 35101766245888243356000,
+      "0": 32166253547791281828000,
+      "1": 6716851088865928920000
+    },
+    "probability_at_least_actual": 0.4752204317421709
+  },
+  {
+    "source": "jepa-wm",
+    "target": "dino-wm",
+    "split": "val96_seed1_r8",
+    "eligible": 54,
+    "slots": 36,
+    "actual_delta": 0,
+    "counts_by_delta": {
+      "-3": 9847379391150,
+      "-2": 32824597970500,
+      "-1": 36294626898810,
+      "0": 15708914743025,
+      "1": 2250829575120
+    },
+    "probability_at_least_actual": 0.185292694726657
+  },
+  {
+    "source": "jepa-wm",
+    "target": "dino-wm",
+    "split": "fresh84",
+    "eligible": 50,
+    "slots": 35,
+    "actual_delta": 0,
+    "counts_by_delta": {
+      "0": 2250829575120
+    },
+    "probability_at_least_actual": 1.0
+  }
+]

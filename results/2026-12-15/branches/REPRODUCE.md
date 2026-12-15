@@ -12,7 +12,14 @@ OUT=$(mktemp -d)
 OPENBLAS_NUM_THREADS=1 python experiments/branch_report.py "$R" --replay-only --out "$OUT"
 cmp "$R/replay.csv" "$OUT/replay.csv"
 cmp "$R/summary.json" "$OUT/summary.json"
+python experiments/test_branch_transfer.py
+python experiments/branch_transfer.py "$R" --out "$OUT"
+for f in transfer.csv transfer.json allocation_counts.json; do
+  cmp "$R/$f" "$OUT/$f"
+done
 ```
+
+[迁移脚本](../../../experiments/branch_transfer.py)读取相同的日志，重新拟合每折与全量训练的两档规则。`transfer.csv` 中 `main` 为原十步，`fixed` 为长档，`adaptive` 按第一个判断点的代价比选档，`random` 在全部起点中随机分配短档，`matched` 仅在满足原代价比限制的起点中随机分配。`oof` 表示训练分区五折留出。两列随机对照的局数和时间均为期望。时间字段均来自分叉估算。`allocation_counts.json` 记录同预算对照相对长档的成功数差及对应的分配数，建议用支持任意精度整数的工具读取。
 
 [分叉脚本](../../../experiments/branch_replay.py)记录每局的第一次精修、强制重启及模拟器回放结果。日志每一行对应一个模型和一个起点。相同动作只计一次，代价和时间均保留原始精度。
 
