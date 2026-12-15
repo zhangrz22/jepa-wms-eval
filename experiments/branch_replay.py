@@ -21,22 +21,26 @@ def digest(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
-def fresh_windows(folder):
-    """Four unused offsets per validation trajectory, never chosen using scores."""
+def fresh_windows(folder, split="fresh84"):
+    """Sample unused offsets per validation trajectory, never chosen using scores."""
+    assert split in ("fresh84", "cut42")
+    followup = split == "cut42"
     lengths, used = {}, set()
-    for split in ("dev21", A, "main96"):
-        for ep in json.loads((folder / f"pusht_{split}.json").read_text()):
+    prior = ("dev21", A, "main96") + (("fresh84",) if followup else ())
+    for label in prior:
+        for ep in json.loads((folder / f"pusht_{label}.json").read_text()):
             i = ep["traj_id"]
             lengths[i] = ep["seq_length"]
             used.add((i, ep["offset"]))
     assert len(lengths) == 21
-    rng, rows = random.Random(20261215), []
+    rng, rows = random.Random(20261216 if followup else 20261215), []
+    seed = 3800000 if followup else 3600000
     for i, size in sorted(lengths.items()):
         unused = [j for j in range(size - 30) if (i, j) not in used]
-        for offset in rng.sample(unused, 4):
+        for offset in rng.sample(unused, 2 if followup else 4):
             k = len(rows)
             rows.append(dict(ep_id=k, traj_id=i, offset=offset, seq_length=size, traj_len=31,
-                             split="fresh84", ep_seed=3600000 + k, plan_seed=3700000 + k))
+                             split=split, ep_seed=seed + k, plan_seed=seed + 100000 + k))
     return rows
 
 

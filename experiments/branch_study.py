@@ -80,7 +80,7 @@ def summarize(root, split, model="dino-wm"):
     mw = split.startswith("mw_")
     manifest = split if mw else f"pusht_{split}"
     rows = load_run(out, root / "manifests" / f"{manifest}.json", False)
-    assert len(rows) == (48 if mw else {"dev21": 21, "train185": 185, "fresh84": 84}.get(split, 96))
+    assert len(rows) == (48 if mw else {"dev21": 21, "train185": 185, "fresh84": 84, "cut42": 42}.get(split, 96))
     for rank in range(int(rows[0]["shard"].split("/")[1])):
         assert (out / f"exit_{rank}").read_text().strip() == "0"
     assert all(r["split"] == split and r["model"] == model for r in rows)
