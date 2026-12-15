@@ -778,7 +778,7 @@ def run_mw_episode_arm(
                 "final_std_mean": meta.get("final_std_mean"),
             }
         )
-        for key in ("icem_counts", "cached_candidates"):
+        for key in ("icem_counts", "cached_candidates", "adam_last_gain"):
             if key in meta:
                 replan_records[-1][key] = meta[key]
         if damp:

@@ -88,7 +88,7 @@ def progress_controls(reference):
     refine = dict(reference, adam_record_patience=3)
     progress = dict(refine, cem_record_patience=2, median_restart=bool(reference["restart_plateau_ratio"]),
                     restart_plateau_ratio=0., handoff_elite_ratio=None, handoff_std=None, handoff_rel_imp=None)
-    return dict(record_refine=refine, progress=progress)
+    return dict(record_refine=refine, progress=progress, remaining_refine=dict(reference, adam_remaining=True))
 
 
 def reach_controls(specs):

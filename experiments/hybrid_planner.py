@@ -305,6 +305,7 @@ class HybridCEMAdamPlanner(CEMPlanner):
         elite_handoff = False
         record_rounds = int(cfg.get("cem_record_patience", 0))
         record_updates = int(cfg.get("adam_record_patience", 0))
+        remaining_refine = cfg.get("adam_remaining", False)
         median_restart = cfg.get("median_restart", False)
         unsupported = 0
         initial_median = None
@@ -515,6 +516,7 @@ class HybridCEMAdamPlanner(CEMPlanner):
                 mean_slots = [0]
             slot0_best_cost = float("inf")
             slot0_best_action = None
+            last_gain = 0
 
             for step in range(adam_steps + 1):
                 need_grad = step < adam_steps
@@ -534,6 +536,7 @@ class HybridCEMAdamPlanner(CEMPlanner):
 
                     if step == 0:
                         step0_min_cost = step_min
+                    prior_mean_cost = slot0_best_cost
                     if step_min < best_cost:
                         best_cost = step_min
                         best_action = act_opt[:, step_min_idx].detach().float().clone()
@@ -550,7 +553,15 @@ class HybridCEMAdamPlanner(CEMPlanner):
                     if not need_grad:
                         break
 
-                    if record_updates:
+                    if remaining_refine:
+                        # The neighborhood check can return either the global or
+                        # mean-seeded winner. Protect improvements in both records.
+                        if best_cost < prev_best or slot0_best_cost < prior_mean_cost:
+                            last_gain = step
+                        if best_cost < step0_min_cost and step - last_gain >= adam_steps - step:
+                            stop_reason = f"adam_remaining_at_{step}"
+                            break
+                    elif record_updates:
                         stale_streak = 0 if step == 0 or best_cost < prev_best else stale_streak + 1
                         if stale_streak >= record_updates:
                             stop_reason = f"adam_stalled_at_{step}"
@@ -877,6 +888,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
             self.last_plan_meta["cached_candidates"] = cached_candidates
         if adam_steps > 0 and adam_k > 0:
             self.last_plan_meta["pre_restart_cost"] = pre_restart_cost
+            if remaining_refine:
+                self.last_plan_meta.update(adam_last_gain=last_gain)
             if median_restart:
                 self.last_plan_meta.update(initial_median=initial_median, restart_target=restart_ratio)
         if cfg.get("record_gradient") and adam_steps_run:

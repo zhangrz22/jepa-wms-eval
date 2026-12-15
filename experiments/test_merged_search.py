@@ -249,6 +249,31 @@ class SharedSearchTest(unittest.TestCase):
             self.assertEqual(meta["total_candidates"], search_budget(spec, meta) + 8 * (steps + 2))
             self.assertEqual(meta["total_pred_steps"], 6 * meta["total_candidates"])
 
+    def test_remaining_budget_protects_both_returnable_plans(self):
+        # A global record on step 1 permits exit at 6/10. A mean-only gain
+        # on step 5 delays it to 8. No gain over the initial seeds uses all steps.
+        for horizon, gain, mean_step, expected in ((10, True, 0, 6), (10, True, 5, 8),
+                                                   (10, False, 5, 10), (7, True, 0, 4)):
+            spec = dict(progress_controls(self.specs["spectral300"])["remaining_refine"],
+                        dtype="fp32", adam_steps=horizon, restart_plateau_ratio=0.)
+            planner = planner_for(spec)
+            planner._eval_costs = lambda z, actions, fp32_obj: torch.ones(actions.shape[1])
+            planner.unroll = lambda z, act_suffix: act_suffix
+            def cost(pred, act, keepdims=False):
+                values = torch.ones(8)
+                values[1] = .3 if gain and cost.step else .5
+                if mean_step == cost.step:
+                    values[0] = .7
+                cost.step += 1
+                return values + 0 * pred.mean((0, 2))
+            cost.step = 0
+            planner.set_objective(cost)
+            planner.plan(torch.zeros(1))
+            meta = planner.last_plan_meta
+            self.assertEqual(meta["adam_steps_run"], expected)
+            self.assertEqual(meta["adam_last_gain"], max(mean_step, int(gain)))
+            self.assertEqual(meta["total_candidates"], search_budget(spec, meta) + 8 * (expected + 2))
+
     def test_progress_uses_ranks_and_a_scale_free_restart(self):
         for scale in (1e-8, 1., 1024.):
             for value, restart in ((.21, False), (.30, True)):
