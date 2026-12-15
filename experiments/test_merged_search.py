@@ -50,6 +50,32 @@ class SharedSearchTest(unittest.TestCase):
                 self.assertEqual(digest(out.contiguous().numpy().tobytes()),
                                  record["retry_action"] if win else cut["action"])
 
+    def test_calibrated_gate_reproduces_ratio_and_uses_only_primary_scores(self):
+        import math
+        from restart_gate import features
+
+        def run(gate):
+            p = planner_for(dict(self.specs["spectral300"], dtype="fp32", restart_gate=gate))
+            p.unroll = lambda z, act_suffix: act_suffix
+            p.set_objective(lambda pred, act, keepdims=False: .1 + (pred - .2).square().mean((0, 2)))
+            action = p.plan(torch.zeros(1)).actions
+            return p.last_plan_meta, action
+
+        ratio = dict(intercept=0., weights=[1., 0., 0., 0., 0.], threshold=math.log(.45))
+        main, a = run(None)
+        fitted, b = run(ratio)
+        self.assertEqual(main["did_restart"], fitted["did_restart"])
+        self.assertTrue(torch.equal(a, b))
+        for bias in (-1., 1.):
+            result, _ = run(dict(intercept=bias, weights=[0.] * 5, threshold=0.))
+            self.assertEqual(result["did_restart"], bias > 0)
+            self.assertEqual(result["gate_inputs"], fitted["gate_inputs"])
+        raw = [fitted[k] for k in ("pre_restart_cost", "iter0_min_cost", "cem_best_cost",
+                                   "adam_initial_cost", "before_check", "center_cost", "neighborhood")]
+        self.assertEqual(features(*raw), fitted["gate_inputs"])
+        torch.testing.assert_close(torch.tensor(features(*(17*x for x in raw))),
+                                   torch.tensor(fitted["gate_inputs"]))
+
     def test_main_resolves_to_published_spec_before_logging(self):
         cases = (("dino-wm", "val96_seed1_r8", "spectral300"),
                  ("dino-wm", "main96", "spectral300"),

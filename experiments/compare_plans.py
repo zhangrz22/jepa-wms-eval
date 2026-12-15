@@ -196,13 +196,13 @@ def checked_prefix(path, episodes, provenance, orders, rank):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", default="dino-wm", choices=["dino-wm", "jepa-wm"])
-    parser.add_argument("--split", choices=["dev21", "val96_seed1_r8", "val96_seed2_r8", "main96", "train185", *MW_TASKS],
+    parser.add_argument("--split", choices=["dev21", "val96_seed1_r8", "val96_seed2_r8", "main96", "train185", "fresh84", *MW_TASKS],
                         default="dev21")
     parser.add_argument("--shard", default="0/1")
     parser.add_argument("--arms", nargs="+", default=["base", "v31", "elite"],
                         help="main selects the current strong reference. Other arms include base, icem_ref, "
                              "record_refine, progress, remaining_refine, adaptive_handoff, adaptive_refine, "
-                             "adaptive_both, selective_restart, "
+                             "adaptive_both, selective_restart, calibrated (Push-T with gates.json), "
                              "spectral300, spectral150, spectral300_reuse, "
                              "spectral150_reuse and the Push-T controls fixed16, reuse12, spectrum")
     parser.add_argument("--out", type=Path, required=True)
@@ -248,6 +248,10 @@ def main():
         if json.loads(manifest.read_text()) != train185_manifest(train, dset):
             raise ValueError("train185 must match the frozen stress test")
         dset = train
+    if args.split == "fresh84":
+        from branch_replay import fresh_windows
+        if json.loads(manifest.read_text()) != fresh_windows(manifest.parent):
+            raise ValueError("fresh84 must exclude all archived validation and development offsets")
     if args.split == "main96":
         from manifests import main96_manifest
         if json.loads(manifest.read_text()) != main96_manifest(dset):
@@ -262,6 +266,12 @@ def main():
         specs.update(reach_controls(specs))
     reference = resolve_arms(["main"], args.model, args.split)[0]
     specs.update(progress_controls(specs[reference]))
+    if "calibrated" in args.arms:
+        if task:
+            parser.error("The calibrated restart requires a Push-T reference with retries")
+        fitted = json.loads((manifest.parent.parent / "gates.json").read_text())
+        gate = fitted["rankers"][fitted["chosen"]]["gate"]
+        specs["calibrated"] = dict(specs[reference], restart_gate=gate)
     specs = {tag: specs[tag] for tag in args.arms}
     if task and any(spec.get("planner_type") == "icem" for spec in specs.values()):
         parser.error("The original iCEM interventions assume 2D Push-T actions")

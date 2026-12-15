@@ -8,6 +8,7 @@ import torch
 from tensordict.tensordict import TensorDict
 
 from evals.simu_env_planning.planning.planning.planner import CEMPlanner, PlanningResult
+from experiments import restart_gate
 from research.cem_interventions.policies import temporal_noise
 
 
@@ -290,6 +291,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
         # Opt-in diagnostic only. Hold detached winners by reference since each
         # improvement allocates a new tensor. Never alter the update schedule.
         trace = cfg.get("branch_trace")
+        gate = cfg.get("restart_gate")
+        gate_values = None
         rescue_cfg = cfg.get("before_restart")
         rescue_rng = self.local_generator.get_state() if rescue_cfg else None
         rescue = None
@@ -698,16 +701,17 @@ class HybridCEMAdamPlanner(CEMPlanner):
                         neigh_costs = self.objective(_to_fp32_enc(z_neigh), neigh_acts.float(), keepdims=False).float()
                     total_candidates += smooth_k
                     total_pred_steps += smooth_k * plan_length
-                    if float(neigh_costs.mean().item()) > slot0_best_cost:
+                    neighborhood = float(neigh_costs.mean().item())
+                    before_check = best_cost
+                    if neighborhood > slot0_best_cost:
                         best_action = slot0_best_action
                         best_cost = slot0_best_cost
                         stop_reason = f"hybrid_v3_smooth_slot0_C{cem_iters_run}"
                     if trace is not None:
-                        trace.update(noise=noise, z=z_init_det, primary=best_action,
-                                     neighborhood=float(neigh_costs.mean().item()))
+                        trace.update(noise=noise, z=z_init_det, primary=best_action, neighborhood=neighborhood)
 
-            # V3.1 Dimensionless Plateau-Escape Restart:
-            # Fires ONLY if best_cost / iter0_min_cost > restart_plateau_ratio (e.g. 0.45 -> trapped on plateau).
+            # Default gate is the V3.1 ratio. The fitted control uses only
+            # scores already available from the completed first pass.
             restart_ratio = float(cfg.get("restart_plateau_ratio", 0.0))
             if median_restart:
                 # Require the best-to-refined gain to match the first pool's
@@ -742,9 +746,15 @@ class HybridCEMAdamPlanner(CEMPlanner):
                         rescue_improved = True
                         stop_reason = "correlated_proposal"
                     cost_ratio = best_cost / max(abs(iter0_min_cost), 1e-6)
+                retry = cost_ratio > restart_ratio
+                if gate is not None:
+                    gate_values = restart_gate.features(best_cost, iter0_min_cost, cem_best_cost, step0_min_cost,
+                                                        before_check, slot0_best_cost, neighborhood)
+                    gate_score = restart_gate.score(gate, gate_values)
+                    retry = gate_score > gate["threshold"]
                 # The probe also observes retries the normal policy would skip.
                 # Its output is for replay only and never used as a deployment arm.
-                if cost_ratio > restart_ratio or trace is not None:
+                if retry or trace is not None:
                     if trace is not None:
                         trace["retry_start"] = time.perf_counter()
                     did_restart = True
@@ -911,6 +921,10 @@ class HybridCEMAdamPlanner(CEMPlanner):
             self.last_plan_meta["cached_candidates"] = cached_candidates
         if adam_steps > 0 and adam_k > 0:
             self.last_plan_meta["pre_restart_cost"] = pre_restart_cost
+            if gate_values is not None:
+                self.last_plan_meta.update(gate_score=gate_score, gate_inputs=gate_values,
+                                           adam_initial_cost=step0_min_cost, before_check=before_check,
+                                           center_cost=slot0_best_cost, neighborhood=neighborhood)
             if remaining_refine:
                 self.last_plan_meta.update(adam_last_gain=last_gain)
             if median_restart:
