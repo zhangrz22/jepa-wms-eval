@@ -259,11 +259,11 @@ def main():
             specs["icem_ref"]["eval_chunk_size"] = 100
         specs["warm"] = mw.parse_spec("mw_fp16_hybrid_warm_K8_S8")
         specs.update(reach_controls(specs))
-        if any(specs[k].get("planner_type") == "icem" for k in args.arms):
-            parser.error("The original iCEM interventions assume 2D Push-T actions")
     reference = resolve_arms(["main"], args.model, args.split)[0]
     specs.update(progress_controls(specs[reference]))
     specs = {tag: specs[tag] for tag in args.arms}
+    if task and any(spec.get("planner_type") == "icem" for spec in specs.values()):
+        parser.error("The original iCEM interventions assume 2D Push-T actions")
     names = tuple(specs)
     orders = (list(itertools.permutations(names)) if len(names) <= 3 else
               [names[i:] + names[:i] for i in range(len(names))])
