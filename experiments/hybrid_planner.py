@@ -303,6 +303,11 @@ class HybridCEMAdamPlanner(CEMPlanner):
         gate_rank = cfg.get("handoff_elite_rank")
         gate_mean = bool(cfg.get("handoff_require_mean", False))
         elite_handoff = False
+        record_rounds = int(cfg.get("cem_record_patience", 0))
+        record_updates = int(cfg.get("adam_record_patience", 0))
+        median_restart = cfg.get("median_restart", False)
+        unsupported = 0
+        initial_median = None
 
         cem_samples = int(cfg.get("cem_samples", self.num_samples))
         cem_elites = int(cfg.get("cem_elites", self.num_elites))
@@ -387,6 +392,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
                 min_cost = float(cost_1d[min_idx].item())
                 if itr == 0:
                     iter0_min_cost = min_cost
+                    if median_restart:
+                        initial_median = float(cost_1d.median().item())
                 if min_cost < best_cost:
                     best_cost = min_cost
                     best_action = actions[:, min_idx].detach().float().clone()
@@ -413,6 +420,18 @@ class HybridCEMAdamPlanner(CEMPlanner):
                 last_samples = actions
                 last_costs = cost_1d
                 cem_iters_run = itr + 1
+
+                if record_rounds:
+                    # Three distinct sampled starts feed our eight-lane Adam. Continue
+                    # while the fresh pool can replace all three below the previous record.
+                    if itr:
+                        third = float(elite_costs[2].item())
+                        unsupported = 0 if third < prev_cem_best else unsupported + 1
+                        if unsupported >= record_rounds:
+                            elite_handoff = True
+                            break
+                    prev_cem_best = best_cost
+                    continue
 
                 # Scale-free adaptive handoff check
                 if cem_iters_run >= cem_iters_min and cem_iters_run < cem_iters_max:
@@ -468,7 +487,7 @@ class HybridCEMAdamPlanner(CEMPlanner):
                 best_action=best_action,
                 plan_length=plan_length,
                 adam_k=adam_k,
-                cfg=cfg,
+                cfg=dict(cfg, carry_early_best=True) if record_rounds and best_cost < min_cost else cfg,
                 device=device,
             )
 
@@ -531,8 +550,12 @@ class HybridCEMAdamPlanner(CEMPlanner):
                     if not need_grad:
                         break
 
-                    # Adaptive Adam early stop on relative best-cost improvement
-                    if (adam_early_stop and step >= adam_min_steps and
+                    if record_updates:
+                        stale_streak = 0 if step == 0 or best_cost < prev_best else stale_streak + 1
+                        if stale_streak >= record_updates:
+                            stop_reason = f"adam_stalled_at_{step}"
+                            break
+                    elif (adam_early_stop and step >= adam_min_steps and
                             (adam_target is None or best_cost <= adam_target * iter0_min_cost)):
                         rel_imp = (prev_best - best_cost) / max(abs(prev_best), 1e-8)
                         if rel_imp < adam_rel_tol:
@@ -658,12 +681,16 @@ class HybridCEMAdamPlanner(CEMPlanner):
             # V3.1 Dimensionless Plateau-Escape Restart:
             # Fires ONLY if best_cost / iter0_min_cost > restart_plateau_ratio (e.g. 0.45 -> trapped on plateau).
             restart_ratio = float(cfg.get("restart_plateau_ratio", 0.0))
+            if median_restart:
+                # Require the best-to-refined gain to match the first pool's
+                # median-to-best gain on a log scale. Costs here are nonnegative.
+                restart_ratio = iter0_min_cost / initial_median if initial_median > 0 else 0.
             pre_restart_cost = best_cost
             did_restart = False
             restart_improved = False
             # Gate plateau restart on cold replans only (warm-started replans already start at low iter0_min_cost).
             if (not did_fallback) and (not used_warm_start) and restart_ratio > 0.0 and iter0_min_cost is not None and iter0_min_cost > 0.0:
-                cost_ratio = best_cost / max(abs(iter0_min_cost), 1e-6)
+                cost_ratio = best_cost / (iter0_min_cost if median_restart else max(abs(iter0_min_cost), 1e-6))
                 if rescue_cfg and cost_ratio > restart_ratio:
                     # Check another motion prior before paying for the wide restart.
                     # Preserve the original stream if a wide restart is still needed.
@@ -850,6 +877,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
             self.last_plan_meta["cached_candidates"] = cached_candidates
         if adam_steps > 0 and adam_k > 0:
             self.last_plan_meta["pre_restart_cost"] = pre_restart_cost
+            if median_restart:
+                self.last_plan_meta.update(initial_median=initial_median, restart_target=restart_ratio)
         if cfg.get("record_gradient") and adam_steps_run:
             self.last_plan_meta.update(first_grad_norm=float(first_grad.norm()),
                                        first_grad_zero_frac=float((first_grad == 0).float().mean()),

@@ -83,6 +83,14 @@ def specs_for(cfg, model):
     return specs
 
 
+def progress_controls(reference):
+    """Use the same record tests with the original width, horizon and retry allowance."""
+    refine = dict(reference, adam_record_patience=3)
+    progress = dict(refine, cem_record_patience=2, median_restart=bool(reference["restart_plateau_ratio"]),
+                    restart_plateau_ratio=0., handoff_elite_ratio=None, handoff_std=None, handoff_rel_imp=None)
+    return dict(record_refine=refine, progress=progress)
+
+
 def reach_controls(specs):
     spectral = dict(specs["no_restart"], damp_reach=True)
     guided = dict(spectral, goal_feedback=True)
@@ -193,7 +201,7 @@ def main():
     parser.add_argument("--shard", default="0/1")
     parser.add_argument("--arms", nargs="+", default=["base", "v31", "elite"],
                         help="main selects the current strong reference. Other arms include base, icem_ref, "
-                             "adaptive_handoff, adaptive_refine, adaptive_both, selective_restart, "
+                             "record_refine, progress, adaptive_handoff, adaptive_refine, adaptive_both, selective_restart, "
                              "spectral300, spectral150, spectral300_reuse, "
                              "spectral150_reuse and the Push-T controls fixed16, reuse12, spectrum")
     parser.add_argument("--out", type=Path, required=True)
@@ -253,6 +261,8 @@ def main():
         specs.update(reach_controls(specs))
         if any(specs[k].get("planner_type") == "icem" for k in args.arms):
             parser.error("The original iCEM interventions assume 2D Push-T actions")
+    reference = resolve_arms(["main"], args.model, args.split)[0]
+    specs.update(progress_controls(specs[reference]))
     specs = {tag: specs[tag] for tag in args.arms}
     names = tuple(specs)
     orders = (list(itertools.permutations(names)) if len(names) <= 3 else
@@ -301,8 +311,8 @@ def main():
                             check_icem_budget(cfg, specs[name], step, step["plan_length"], step["replan_idx"] > 0)
                         elif "cem_spectral_frames" in specs[name]:
                             assert step["spectral_steps"] == step["plan_length"] * cfg.action_ratio
-                            n = search_budget(specs[name], step) + (specs[name]["adam_k"] * (1 + specs[name]["adam_steps"])
-                                  + specs[name]["smooth_check_k"]) * (1 + step["did_restart"])
+                            n = search_budget(specs[name], step) + specs[name]["adam_k"] * step["adam_steps_run"]
+                            n += (specs[name]["adam_k"] + specs[name]["smooth_check_k"]) * (1 + step["did_restart"])
                             assert step["total_candidates"] == n and step["total_pred_steps"] == n * step["plan_length"]
                     results[name] = dict(result, act_time_s=result["total_act_time_s"])
                 else:

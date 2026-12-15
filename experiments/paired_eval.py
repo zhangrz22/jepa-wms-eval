@@ -349,6 +349,7 @@ def warmup_gpu(cfg, agent, model, ep_bundle: Dict[str, Any], ep: Dict[str, Any],
             warm_spec["adam_steps"] = min(2, int(warm_spec.get("adam_steps", 2)))
             warm_spec["adam_early_stop"] = False
             warm_spec["restart_plateau_ratio"] = 0.0
+            warm_spec["median_restart"] = False
         else:
             warm_spec["max_iters"] = min(4, int(warm_spec.get("max_iters", 4)))
             warm_spec["diagnostic"] = False

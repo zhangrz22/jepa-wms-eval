@@ -762,6 +762,7 @@ def run_mw_episode_arm(
                 "replan_seed": replan_seed,
                 "spectral_steps": meta.get("spectral_steps"),
                 "cem_iters": meta.get("cem_iters"),
+                "adam_steps_run": meta.get("adam_steps_run"),
                 "did_restart": meta.get("did_restart", False),
                 "elite_handoff": meta.get("elite_handoff", False),
                 "elapsed_steps": elapsed_before,

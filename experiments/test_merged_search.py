@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import torch
 from tensordict import TensorDict
 
-from compare_plans import check_icem_budget, ev, reach_controls, search_budget, specs_for
+from compare_plans import check_icem_budget, ev, progress_controls, reach_controls, search_budget, specs_for
 from main_method import resolve_arms
 import paired_eval_mw as mw
 from omegaconf import OmegaConf
@@ -248,6 +248,41 @@ class SharedSearchTest(unittest.TestCase):
             self.assertAlmostEqual(meta["pre_restart_cost"], cost)
             self.assertEqual(meta["total_candidates"], search_budget(spec, meta) + 8 * (steps + 2))
             self.assertEqual(meta["total_pred_steps"], 6 * meta["total_candidates"])
+
+    def test_progress_uses_ranks_and_a_scale_free_restart(self):
+        for scale in (1e-8, 1., 1024.):
+            for value, restart in ((.21, False), (.30, True)):
+                spec = dict(progress_controls(self.specs["spectral300"])["progress"], dtype="fp32")
+                planner = planner_for(spec)
+                planner.unroll = lambda z, act_suffix: act_suffix
+                planner.set_objective(lambda pred, act, keepdims=False: scale * value + 0 * pred.mean((0, 2)))
+                def score(z, actions, fp32_obj, for_restart_cem=False):
+                    costs = torch.ones(300)
+                    if not for_restart_cem:
+                        # The third round resets the streak. One or two new records cannot.
+                        k, v = [(1, .50), (1, .40), (3, .35), (2, .34), (1, .36)][score.i]
+                        costs[:k] = v
+                        score.i += 1
+                    return costs * scale
+                score.i = 0
+                planner._eval_costs = score
+                planner.plan(torch.zeros(1))
+                meta = planner.last_plan_meta
+                self.assertEqual(score.i, 5)
+                self.assertAlmostEqual(meta["restart_target"], .5)
+                self.assertEqual(meta["did_restart"], restart)
+                self.assertEqual(meta["adam_steps_run"], 3 + 10 * restart)
+                self.assertEqual(meta["total_candidates"], 1500 + 40 + 1596 * restart)
+
+    def test_record_controls_keep_published_width_and_actuation(self):
+        for name in ("spectral150", "spectral300", "guide_spectral"):
+            main = dict(self.specs, **reach_controls(self.specs))[name]
+            plans = progress_controls(main)
+            self.assertEqual(plans["record_refine"], dict(main, adam_record_patience=3))
+            full = plans["progress"]
+            self.assertEqual(full["median_restart"], name != "guide_spectral")
+            for key in ("cem_samples", "cem_spectral_frames", "damp_reach", "goal_feedback"):
+                self.assertEqual(main.get(key), full.get(key))
 
     def test_scaled_elite_count_and_cold_restart(self):
         spec = dict(self.specs["taper5_reuse"], dtype="fp32", restart_plateau_ratio=.01)
