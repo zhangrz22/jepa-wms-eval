@@ -185,6 +185,7 @@ def main():
     p.add_argument("--stress", type=Path)
     p.add_argument("--damping", type=Path)
     p.add_argument("--feedback", type=Path)
+    p.add_argument("--decisions", type=Path, help="Include the independently audited budget experiments in the dashboard")
     p.add_argument("--partial", action="store_true", help="List incomplete groups without declaring a winner")
     args = p.parse_args()
     if not __debug__:
@@ -309,7 +310,10 @@ def main():
                        for a, r in row["results"].items()}] for row in rows] for key, rows in runs.items()}
     if "subset18" in groups:
         compact["subset18"] = [s for s, r in zip(compact["train185"], runs["train185"]) if not r["seen_origin"]]
-    data = json.dumps(dict(output, episodes=compact), separators=(",", ":"), allow_nan=False)
+    dashboard = dict(output, episodes=compact)
+    if args.decisions:
+        dashboard["decisions"] = json.loads(args.decisions.read_text())
+    data = json.dumps(dashboard, separators=(",", ":"), allow_nan=False)
     (args.out / "index.html").write_text(template.replace("/*DATA*/null", data.replace("<", "\\u003c")))
     print("Audited", len(groups), "groups. Pending:", pending)
     if "four_groups" in output:

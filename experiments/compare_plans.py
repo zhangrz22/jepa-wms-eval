@@ -201,7 +201,8 @@ def main():
     parser.add_argument("--shard", default="0/1")
     parser.add_argument("--arms", nargs="+", default=["base", "v31", "elite"],
                         help="main selects the current strong reference. Other arms include base, icem_ref, "
-                             "record_refine, progress, adaptive_handoff, adaptive_refine, adaptive_both, selective_restart, "
+                             "record_refine, progress, remaining_refine, adaptive_handoff, adaptive_refine, "
+                             "adaptive_both, selective_restart, "
                              "spectral300, spectral150, spectral300_reuse, "
                              "spectral150_reuse and the Push-T controls fixed16, reuse12, spectrum")
     parser.add_argument("--out", type=Path, required=True)

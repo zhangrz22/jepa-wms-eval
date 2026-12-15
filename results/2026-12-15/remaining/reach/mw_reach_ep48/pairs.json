@@ -1,0 +1,100 @@
+[
+  {
+    "ref": "guide_spectral",
+    "arm": "remaining_refine",
+    "n": 48,
+    "clusters": 48,
+    "ref_success": 41,
+    "success": 41,
+    "delta_pp": 0.0,
+    "ci_pp": [
+      -10.416666666666675,
+      12.5
+    ],
+    "lost": [
+      6,
+      11,
+      21,
+      41
+    ],
+    "gained": [
+      2,
+      7,
+      15,
+      35
+    ],
+    "speedup": 1.0059775185695536,
+    "faster": 31,
+    "ref_p50": 6.13040172518231,
+    "p50": 6.122122831875458,
+    "p95": 6.440768658835441,
+    "mean_candidates": 5950.5,
+    "pred_step_ratio": 1.0000796111790018,
+    "speed_ci": [
+      1.0006496798826339,
+      1.01602668862771
+    ],
+    "time_saved_pct": 0.41973388256051347,
+    "median_time_saved_pct": 0.5941403837790071,
+    "ref_peak_gb": 2.694577152,
+    "identical_actions": 0,
+    "ref_state_p50": 0.21092811226844788,
+    "state_p50": 0.2843549996614456,
+    "any_success": 45,
+    "peak_gb": 2.734953984,
+    "ref_p95": 6.51246545589529,
+    "ref_sum_s": 294.234624422621,
+    "sum_s": 292.9996220096946,
+    "ref_candidates": 285606,
+    "candidates": 285624
+  },
+  {
+    "ref": "remaining_refine",
+    "arm": "guide_spectral",
+    "n": 48,
+    "clusters": 48,
+    "ref_success": 41,
+    "success": 41,
+    "delta_pp": 0.0,
+    "ci_pp": [
+      -12.5,
+      10.416666666666675
+    ],
+    "lost": [
+      2,
+      7,
+      15,
+      35
+    ],
+    "gained": [
+      6,
+      11,
+      21,
+      41
+    ],
+    "speedup": 0.9940585961622099,
+    "faster": 17,
+    "ref_p50": 6.122122831875458,
+    "p50": 6.13040172518231,
+    "p95": 6.51246545589529,
+    "mean_candidates": 5950.125,
+    "pred_step_ratio": 0.9999203951584336,
+    "speed_ci": [
+      0.9842304222422639,
+      0.9993507419272746
+    ],
+    "time_saved_pct": -0.4215030737771963,
+    "median_time_saved_pct": -0.597751856955353,
+    "ref_peak_gb": 2.734953984,
+    "identical_actions": 0,
+    "ref_state_p50": 0.2843549996614456,
+    "state_p50": 0.21092811226844788,
+    "any_success": 45,
+    "peak_gb": 2.694577152,
+    "ref_p95": 6.440768658835441,
+    "ref_sum_s": 292.9996220096946,
+    "sum_s": 294.234624422621,
+    "ref_candidates": 285624,
+    "candidates": 285606
+  }
+]

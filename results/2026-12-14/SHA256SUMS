@@ -1,5 +1,5 @@
 d1cadbd2ab3c9bd8bf7f2b0014f138373102722aa8a1507cf8b3f14251579ecb  docs/acceptance.json
-e4038f86146f890b91117ae615bebbd8338c4960ebde985407a9c7ccb41c096a  docs/merged.pdf
+e4038f86146f890b91117ae615bebbd8338c4960ebde985407a9c7ccb41c096a  results/2026-12-14/merged.pdf
 1f3fc43f599466100afa74711113ec26af53947fe7bcdc926fe9e5c8c00669fb  results/2026-12-14/episodes.csv
 9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  results/2026-12-14/evidence/ablation/dev21/exit_0
 9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa  results/2026-12-14/evidence/ablation/dev21/exit_1

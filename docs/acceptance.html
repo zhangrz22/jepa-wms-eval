@@ -19,6 +19,12 @@ header small{color:#8fdbca;font-weight:bold;letter-spacing:1.6px}.cards,.pair{di
 #matrix small{font-weight:normal;font-size:12px}
 #matrix .task small{color:#405760}
 #detailSection{scroll-margin-top:10px}
+#budgetRows button{padding-block:12px}
+#budgetRows .track i{background:#08766f}
+#budgetRows .track.time i{background:#4165a0}
+#budgetRows button[aria-pressed=true]{box-shadow:inset 3px 0 #08766f}
+#budgetDetail{padding:14px;background:#f4f8f6;border-radius:6px;margin-top:8px}
+#budgetDetail p:last-child{margin:0}
 @media(max-width:680px){
  #matrix{grid-template-columns:1fr 1fr;gap:4px}
  #matrix>span:not(.task){display:none}
@@ -32,6 +38,13 @@ header small{color:#8fdbca;font-weight:bold;letter-spacing:1.6px}.cards,.pair{di
 <p>逐局配对比较冻结世界模型。先检查回放成功率，再比较规划耗时。</p>
 <div id="summary">请运行 acceptance.py 生成含数据的离线看板。</div></header>
 <div id="content" hidden>
+<section id="budget" hidden>
+<h2>自适应预算能省多少时间？</h2>
+<label>同一批起点，同轮重测主方法<select id="budgetRun"></select></label>
+<div id="budgetRows"></div>
+<div id="budgetDetail" aria-live="polite"></div>
+<small>绿条为终局成功数，蓝条为整批规划耗时。条形从零开始，同一次实验内按同一尺度比较。点击方法查看计算量和成败变化。</small>
+</section>
 <section id="overview" hidden><h2>四组任务，哪种配置能通用？</h2>
 <p class="note">每格列出相对 Base 的配对加速和成功数。绿色表示通过，点击任意配置可查逐局结果。DINO-WM 的两份 Push-T 清单须分别通过。</p>
 <div id="matrix"></div><p id="winners" style="margin-top:14px"></p>
@@ -95,10 +108,58 @@ function overview(){
  }
  el('branches').textContent=(choice?(choice.recommendation?'两份清单相对原分支的严格选优结果为 '+choice.recommendation+'。':'与原分支三个强方法比较，尚无候选在两份清单上都能排除超过 3 个百分点的退步并保持成功数。'):'分支对照仍在核验。')+' A 为原 5090 清单，B 为原 main 清单。';
 }
+function budgets(d){
+ if(!d)return;
+ const labels={dino:'DINO · Push-T A',dino_b:'DINO · Push-T B',jepa:'JEPA · Push-T A',reach:'DINO · Reach',wall:'JEPA · Reach-Wall'};
+ const methods={
+  main:['主方法','使用当前模型和任务的主配置，首次 Adam 固定执行 10 步。'],
+  adaptive_handoff:['提前交接','保留最优解目标，放宽第三名和均值的达标条件。'],
+  adaptive_refine:['提前结束精修','达到原目标后，若连续两步改善不足 1%，提前结束首次精修。'],
+  adaptive_both:['交接与精修','同时放宽交接条件并允许精修提前结束。'],
+  selective_restart:['减少重启','仅对代价较高的结果重启。'],
+  record_refine:['只看精修纪录','首次 Adam 连续三步未刷新最低代价就停。'],
+  progress:['三阶段自适应','对比新候选和历史纪录，精修看连续停滞，允许重启时按首轮分布判断。'],
+  remaining_refine:['按剩余步数','首次精修已取得进展，且全局最优和均值起点最优都停滞了至少剩余步数，才提前结束。']
+ };
+ const {spectral300,...thresholds}=d.val96_seed1_r8.main;
+ const runs=[];
+ for(const [name,series] of [['刷新纪录',d.transfer],['剩余步数',d.remaining]]){
+   for(const [key,group] of Object.entries(series||{}))runs.push([name+' · '+labels[key],group]);
+ }
+ runs.push(['分项消融 · '+labels.dino,{main:spectral300,...thresholds}]);
+ const select=el('budgetRun'),box=el('budgetRows');
+ runs.forEach(([label],i)=>select.add(new Option(label,i)));
+ function renderBudget(){
+  const group=runs[select.selectedIndex][1],max=Math.max(...Object.values(group).map(v=>v.sum_s));
+  box.innerHTML='<div class="line head"><b>决策变化</b><small>成功局数 ↑</small><small>累计秒数 ↓</small><small>累计节时</small></div>';
+  for(const [name,v] of Object.entries(group)){
+    const b=document.createElement('button'),[label,rule]=methods[name];
+    b.className='line';
+    const saved=v.time_saved_pct;
+    b.innerHTML='<b>'+label+'</b><span>成功 '+v.success+' / '+v.n+'<span class="track"><i style="width:'+100*v.success/v.n+'%"></i></span></span>'+
+      '<span>'+f(v.sum_s)+' 秒<span class="track time"><i style="width:'+100*v.sum_s/max+'%"></i></span></span>'+
+      '<b class="result">'+(name==='main'?'参照':Math.abs(saved)<.01?'差异 < 0.01%':(saved<0?'多用 ':'节省 ')+f(Math.abs(saved))+'%')+'</b>';
+    b.onclick=()=>{
+      for(const row of box.querySelectorAll('button'))row.setAttribute('aria-pressed',String(row===b));
+      const n=v.calls||v.n,ids=a=>a.length?'（局号 '+a.join('、')+'）':'';
+      el('budgetDetail').innerHTML='<p><b>'+name+'</b>　'+rule+'</p><p>'+n+' 次规划，首次搜索平均 '+f(v.rounds/n)+' 轮 CEM，首次精修平均 '+f(v.updates/n)+' 步。提前结束精修 '+v.stopped+' 次，重启 '+v.restarts+' 次。</p>'+
+       '<p>每局 P50 / P95 为 '+f(v.p50,3)+' / '+f(v.p95,3)+' 秒。逐局配对加速中位数为 '+f(v.speedup,3)+' 倍。</p>'+
+       (name==='main'?'':'<p>新增 '+v.gained.length+' 局'+ids(v.gained)+'，丢失 '+v.lost.length+' 局'+ids(v.lost)+'。成功率差的配对重采样 95% 区间为 '+v.ci_pp.map(x=>signed(x)).join(' 至 ')+' 个百分点。'+(!v.gained.length&&!v.lost.length?'本轮成败逐局相同。区间退化为零，无法推断新任务也完全一致。':'')+'</p>')+
+       (v.no_exit?'<p>有 '+v.no_exit.n+' 局全程未提前停步，其中 '+v.no_exit.flips.length+' 局成败与主方法不同。'+(v.no_exit.flips.length?'这些变化不能直接归因于省下的步数。':'')+'</p>':'');
+    };
+    box.append(b);
+  }
+  box.querySelectorAll('button')[1].click();
+ }
+ el('budget').hidden=false;
+ select.onchange=renderBudget;
+ renderBudget();
+}
 function begin(){
  const keys=Object.keys(data.groups);
  if(!keys.length){el('summary').textContent='尚无已完成并通过核验的清单。';return}
  el('content').hidden=false;
+ budgets(data.decisions);
  const full=data.four_groups;
  el('summary').textContent=full?(full.winner?'四组共同过线的最快配置为 '+full.winner:'四种预选配置中，无一同时通过四组。'):'阶段结果 · 仅展示已跑完并通过核验的清单。';
  if(data.recommendations && ['reach','wall'].every(t=>data.recommendations[t].arm==='guide_spectral')){
