@@ -57,3 +57,23 @@ python experiments/branch_report.py "$RUN" --out "$RUN"
 ```
 
 归档仅保留一份公共清单和参数，实测目录的重复副本不需要上传。GPU 重跑可能产生数值和计时波动。复核归档统计时使用已有日志即可。
+
+### 单独复测第 9 步
+
+使用提交 `b9c908c` 或当前版本的清单和程序，另建 `cut9` 目录，沿用上文的环境和路径。等两个模型全部完成后执行最后一行。归档中的对应目录齐备后，也可以仅对已保存的分片使用最后一行，将输入改为 `$R`、输出改为 `$OUT`。
+
+```bash
+mkdir "$RUN/cut9"
+for model in dino-wm jepa-wm; do
+  target="$RUN/cut9/$model"
+  mkdir "$target"
+  cp -r "$RUN/manifests" "$target/"
+  "$JEPAWM_PYTHON" experiments/ablation_study.py "$target" --workers 1 \
+    --model "$model" --splits cut42 --arms main repeat cut9
+done
+python experiments/branch_timing.py "$RUN" --out "$RUN"
+```
+
+### 独占被打断时
+
+两项计时各自用单独的输出目录。若一项因 GPU 争用退出，保留原始输出和父进程的 `timing.exit`。确认父进程与所有分片均已退出后，可用 `python experiments/resume_branches.py 原始目录 新目录` 接续。对第 9 步实验加 `--cut42`。脚本只对已知的两类争用错误重试，逐局核对已落盘的完整前缀，检查样本、模型、配置、设备类型和运行顺序。被中断的整组不写入结果。其它报错需单独排查。

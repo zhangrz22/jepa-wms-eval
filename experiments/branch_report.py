@@ -57,13 +57,16 @@ def audit_live(root, model, split, rows, frozen):
 
 def live_stats(live, ref, name, replay_changes):
     m = compare(live, ref, name)
-    no_switch, changed = [], []
+    no_switch, changed, changed_actions = [], [], []
     for row in live:
         a, b = row["results"][ref], row["results"][name]
         if (a["did_restart"], a["adam_steps_run"]) != (b["did_restart"], b["adam_steps_run"]):
             changed.append(row["ep_id"])
-        elif a["success"] != b["success"]:
-            no_switch.append(row["ep_id"])
+        else:
+            if a["action_sha256"] != b["action_sha256"]:
+                changed_actions.append(row["ep_id"])
+            if a["success"] != b["success"]:
+                no_switch.append(row["ep_id"])
     return dict(n=len(live), ref_success=m["ref_success"], success=m["success"], ci_pp=m["ci_pp"],
                 gained=m["gained"], lost=m["lost"], ref_retries=sum(r["results"][ref]["did_restart"] for r in live),
                 retries=m["restarts"], changed_compute=changed,
@@ -71,6 +74,7 @@ def live_stats(live, ref, name, replay_changes):
                 ref_sum_s=m["ref_sum_s"], sum_s=m["sum_s"], time_saved_pct=m["time_saved_pct"],
                 speedup=m["speedup"], speed_ci=m["speed_ci"], ref_p50=m["ref_p50"], p50=m["p50"],
                 ref_p95=m["ref_p95"], p95=m["p95"], main_changed_since_probe=replay_changes,
+                identical_actions=m["identical_actions"], changed_actions_at_same_budget=changed_actions,
                 label_flips_without_gate_change=no_switch)
 
 
