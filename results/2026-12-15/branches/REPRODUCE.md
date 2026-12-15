@@ -2,14 +2,14 @@
 
 ## 离线重算
 
-从仓库根目录执行，使用 Python 和 NumPy。保留 Python 断言。程序从每个分片重建训练规则，核对已冻结的阈值与系数，然后用冻结参数重算验证集的所有分叉、同预算排序和实测结果。训练集不用于报告泛化效果。
+从仓库根目录执行，使用 Python 和 NumPy。保留 Python 断言。程序从原始分片重建训练规则，核对已冻结的阈值与系数，然后用冻结参数重算验证集的所有分叉和同预算排序。训练集不用于报告泛化效果。以下命令只检查已归档的分叉数据，独立计时完成后可去掉 `--replay-only` 核对计时数据。
 
 ```bash
 set -eo pipefail
 R=results/2026-12-15/branches
 OUT=$(mktemp -d)
 (cd results/2026-12-15 && sha256sum --quiet -c SHA256SUMS)
-OPENBLAS_NUM_THREADS=1 python experiments/branch_report.py "$R" --out "$OUT"
+OPENBLAS_NUM_THREADS=1 python experiments/branch_report.py "$R" --replay-only --out "$OUT"
 cmp "$R/replay.csv" "$OUT/replay.csv"
 cmp "$R/summary.json" "$OUT/summary.json"
 ```

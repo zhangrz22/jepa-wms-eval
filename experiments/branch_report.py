@@ -74,20 +74,35 @@ def live_stats(live, ref, name, replay_changes):
                 label_flips_without_gate_change=no_switch)
 
 
-def diagnose(rows):
+def diagnose(rows, ratio_gate):
     # A retry changes the selected plan only when it decreases predicted cost.
     def group(part):
         changes = [r for r in part if r["retry_cost"] < r["cuts"][-1]["cost"]]
         diff = [outcome(r, 10, True) - outcome(r, 10, False) for r in changes]
         return dict(n=len(part), lower_cost=len(changes), gains=diff.count(1), losses=diff.count(-1))
 
+    def selected(r, t):
+        cut = r["cuts"][t]
+        if original(r, t) and r["retry_cost"] < cut["cost"]:
+            return r["retry_action"]
+        return cut["action"]
+
+    def calibrated(r):
+        c = r["cuts"][-1]
+        x = features(c["cost"], r["first"], r["cem_best"], r["cuts"][0]["best"],
+                     c["best"], c["center"], c["neighborhood"])
+        return score(ratio_gate, x) > ratio_gate["threshold"]
+
     return dict(triggered=group([r for r in rows if original(r)]),
                 skipped=group([r for r in rows if not original(r)]),
                 unique_actions=sum(len(r["outcomes"]) for r in rows),
+                calibrated_ratio_flips=sum(original(r) != calibrated(r) for r in rows),
+                step9_changed_actions=sum(selected(r, 9) != selected(r, 10) for r in rows),
+                step9_changed_retries=sum(original(r, 9) != original(r) for r in rows),
                 retry_p50_s=float(np.median([r["retry_s"] for r in rows])))
 
 
-def report(root, out):
+def report(root, out, replay_only=False):
     out.mkdir(exist_ok=True, parents=True)
     by_split = {}
     for split in SPLITS:
@@ -115,8 +130,8 @@ def report(root, out):
         by_split[split] = {}
         for m, rows in runs.items():
             study = evaluate(rows, frozen)
-            study["retry_effects"] = diagnose(rows)
-            if split != "train185":
+            study["retry_effects"] = diagnose(rows, frozen["rankers"]["ratio"]["gate"])
+            if split != "train185" and not replay_only:
                 study["live"] = audit_live(root, m, split, rows, frozen)
             by_split[split][m] = study
     save(out / "summary.json", by_split)
@@ -136,5 +151,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
     p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--replay-only", action="store_true", help="Audit shared-prefix evidence without timing runs")
     args = p.parse_args()
-    report(args.root, args.out)
+    report(args.root, args.out, args.replay_only)

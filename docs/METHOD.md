@@ -69,6 +69,10 @@ $$
 
 实现见[规划器](../experiments/hybrid_planner.py)与[对照参数](../experiments/compare_plans.py)。[分项消融](../results/2026-12-15/adaptive/)、[纪录规则](../results/2026-12-15/progress/)和[剩余步数](../results/2026-12-15/remaining/)均有同轮对照，统计见[离线核验脚本](../experiments/decision_study.py)。
 
+### 同一条规划轨迹上的分叉验证
+
+为了排除两次优化独立重跑造成的差异，[分叉实验](../results/2026-12-15/branches/)沿同一次 10 步 Adam 的轨迹记录每一步可执行的方案，复用同一组扰动和重启候选。模拟器分别回放不同动作。所有分叉共用原始学习率日程。实验比较用代价比、失败风险和重启净收益排序，也测试只在第 5 步做一次决定的 `guarded5`。训练集校准得到的重启比例约为 0.44976，与原阈值在本轮全部起点上的决策相同。主方法选择不变。[实验方案与复核](../results/2026-12-15/branches/REPRODUCE.md)
+
 ## 复现 iCEM 融合实验
 
 以下示例在 DINO-WM × Push-T 上重跑 iCEM 和缩批消融。自适应预算实验的命令见[实验记录](../results/2026-12-15/adaptive/)。先按仓库说明准备模型和环境，在仓库根目录执行。
