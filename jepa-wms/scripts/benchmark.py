@@ -1,6 +1,7 @@
 """Run the released JEPA-WMs planning configurations on local RTX 3090s."""
 import argparse
 import importlib
+import json
 import os
 import subprocess
 import sys
@@ -124,7 +125,14 @@ def main():
     parser.add_argument("--smoke", action="store_true", help="single-GPU quick_debug integration run")
     parser.add_argument("--variant", help="run one released task variant")
     parser.add_argument("--gpus", type=int, default=1)
+    parser.add_argument("--planner", choices=["cem", "liumq3090"], default="cem")
     args = parser.parse_args()
+    if args.planner == "liumq3090":
+        if args.model not in ("jepa-wm", "dino-wm") or args.dataset not in ("wall", "pointmaze", "pusht", "metaworld"):
+            parser.error("Unsupported liumq combination")
+        if args.dataset == "metaworld" and args.variant not in ("reach", "reach-wall"):
+            parser.error("Specify --variant reach or reach-wall")
+        sys.path.insert(0, str(BASE))
     if args.gpus < 1:
         parser.error("--gpus must be positive")
     if args.smoke and args.gpus != 1:
@@ -137,6 +145,13 @@ def main():
     os.chdir(ROOT)
     try:
         cfg = config_for(args.dataset, args.model)
+        if args.planner == "liumq3090":
+            preset_name = "spectral300" if args.model == "dino-wm" else "spectral150"
+            if args.dataset == "metaworld":
+                preset_name = "guide_spectral"
+            cfg["liumq"] = json.loads((BASE / "experiments/configs" / f"{preset_name}.json").read_text())
+            # Leave fp32_objective unchanged: it also controls Adam incumbent selection.
+            cfg["liumq"].update(dtype="fp32", fp8_cem=False, restart_fp8_cem=False)
         check_requirements(args.dataset, cfg)
         devices = select_devices(args.gpus)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
