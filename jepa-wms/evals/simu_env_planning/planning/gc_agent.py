@@ -46,6 +46,10 @@ class GC_Agent:
 
         self.model.eval()
         self.goal_state = None
+        self.demo = cfg.get("demo")
+        if self.demo in ("restrict", "warm", "warm5", "average"):
+            from .demoprop import DemoIndex
+            self.index = DemoIndex(self.device, cfg.task_specification.task, dset)
         self._prev_losses = None
         # --------
         if self.cfg.planner.planner_name == "nevergrad":
@@ -116,6 +120,7 @@ class GC_Agent:
         if self.cfg.planner.planner_name == "icem":
             self.planner.reset()
         self.goal_state = goal_state.unsqueeze(0)
+        # Keep the upstream goal encoding for post-episode diagnostics.
         self.goal_state_enc = self.model.encode(self.goal_state, act=False).detach()
         if self.cfg.planner.planning_objective.objective_type == "L2":
             # Careful: unsqueeze applies to TensorDicts
@@ -186,18 +191,40 @@ class GC_Agent:
             obs = obs.to(self.device, non_blocking=True).unsqueeze(0)
         elif self.cfg.task_specification.obs == "rgb_state":
             obs = obs.to(self.device, non_blocking=True).unsqueeze(0)
-        if self.cfg.planner.planner_name == "icem":
+        if self.cfg.planner.planner_name == "icem" or self.demo:
             import time
             torch.cuda.synchronize()
             torch.cuda.reset_peak_memory_stats()
             start = time.perf_counter()
+        if self.demo == "average":
+            proposals = self.index.retrieve(obs["proprio"], self.goal_state["proprio"], count=30)
+            n = min(self.planner.num_act_stepped, steps_left or self.planner.horizon)
+            result = proposals.mean(dim=1)[:n].cpu()
+            torch.cuda.synchronize()
+            elapsed = time.perf_counter() - start
+            if not torch.isfinite(result).all():
+                raise ValueError("Nonfinite average")
+            self._prev_losses = self._prev_elite_losses_mean = self._prev_elite_losses_std = None
+            self._prev_pred_frames_over_iterations = self._predicted_best_encs_over_iterations = None
+            self.record(plan_s=elapsed, method=self.demo, model_calls=0)
+            return result
+        if self.demo and self.demo != "reference":
+            self.planner.proposals = self.index.retrieve(obs["proprio"], self.goal_state["proprio"])
+            self.planner.restrict = self.demo == "restrict"
         z = self.model.encode(obs, act=True)
         a = self.plan(
             z,
             steps_left=steps_left,
         )
         result = a.cpu()
-        if self.cfg.planner.planner_name == "icem":
+        if self.demo:
+            torch.cuda.synchronize()
+            elapsed = time.perf_counter() - start
+            if not torch.isfinite(result).all():
+                raise ValueError("Nonfinite action")
+            self.record(plan_s=elapsed, method=self.demo, start=obs["proprio"].flatten().tolist(),
+                        goal=self.goal_state["proprio"].flatten().tolist())
+        elif self.cfg.planner.planner_name == "icem":
             torch.cuda.synchronize()
             self.record(plan_s=time.perf_counter() - start, peak_bytes=torch.cuda.max_memory_allocated(),
                         counts=self.planner.counts, best_cost=float(self._prev_losses[-1].item()))

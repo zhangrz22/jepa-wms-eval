@@ -125,6 +125,8 @@ def main():
     parser.add_argument("--variant", help="run one released task variant")
     parser.add_argument("--gpus", type=int, default=1)
     parser.add_argument("--planner", choices=["cem", "icem"], default="cem")
+    parser.add_argument("--demo", choices=["reference", "warm", "restrict", "warm5", "average"])
+    parser.add_argument("--episodes", type=int, default=3)
     args = parser.parse_args()
     if args.gpus < 1:
         parser.error("--gpus must be positive")
@@ -147,6 +149,18 @@ def main():
             parser.error("ICEM supports the single-view DINO-WM and JEPA-WM benchmarks")
         cfg["planner"].update(yaml.safe_load((BASE / "research/icem/planner.yaml").read_text()))
 
+    if args.demo:
+        if args.planner != "cem" or args.smoke or args.gpus != 1 or not 1 <= args.episodes <= 96:
+            parser.error("DemoProp requires single-GPU CEM and 1-96 episodes")
+        if args.demo == "average" or (args.demo == "restrict" and args.dataset == "metaworld"):
+            if args.dataset != "metaworld" or args.variant not in ("reach", "reach-wall"):
+                parser.error("MetaWorld DemoProp requires a MetaWorld reach variant")
+        elif args.dataset != "pusht" and not (args.demo in ("warm", "restrict") and args.dataset in ("wall", "pointmaze")):
+            parser.error("Unsupported DemoProp combination")
+        cfg["demo"] = args.demo
+        cfg["meta"]["eval_episodes"] = args.episodes
+        if args.demo == "warm5":
+            cfg["planner"]["iterations"] = 5
     if args.check:
         print(f"Local requirements found; idle GPUs: {devices}")
         return

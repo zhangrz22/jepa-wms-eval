@@ -286,12 +286,24 @@ class CEMPlanner(Planner):
         if self.decode_each_iteration:
             pred_frames_over_iterations = []
         # Iterate CEM
+        proposals = getattr(self, "proposals", None)
+        if proposals is not None and self.restrict:
+            proposals = proposals[:plan_length]
+            scores = self.cost_function(proposals, z_init).reshape(-1)
+            if scores.shape != (100,) or not torch.isfinite(scores).all():
+                raise ValueError("Invalid DemoProp costs")
+            return PlanningResult(actions=proposals[:self.num_act_stepped, scores.argmin()].contiguous(),
+                                  losses=scores.min().view(1, 1), prev_elite_losses_mean=scores.mean().view(1),
+                                  prev_elite_losses_std=scores.std().view(1), pred_frames_over_iterations=None,
+                                  predicted_best_encs_over_iterations=[])
         for itr in range(self.iterations):
             actions[:, :] = mean.unsqueeze(1) + std.unsqueeze(1) * torch.randn(
                 plan_length, self.num_samples, self.action_dim, device=std.device, generator=self.local_generator
             )
             # Mean sample inclusion trick to never loose best previous action
             actions[:, 0, :] = mean
+            if itr == 0 and proposals is not None:
+                actions[:, -100:] = proposals
             # Apply clipping if max_norms is specified
             if self.max_norms is not None:
                 for h in range(plan_length):
