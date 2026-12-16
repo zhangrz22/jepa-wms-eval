@@ -51,6 +51,18 @@ class ICEMTests(unittest.TestCase):
         physical = first.transpose(0, 1).reshape(30, 30, 2)
         self.assertGreater(float((physical[:, :-1] * physical[:, 1:]).mean()), .05)
 
+    def test_fast_profile(self):
+        from pathlib import Path
+        import yaml
+
+        cfg = yaml.safe_load(Path(__file__).with_name("fast.yaml").read_text())
+        counts = population_sizes(cfg["num_samples"], cfg["iterations"], cfg["num_elites"], cfg["factor_decrease_num"])
+        self.assertEqual(counts, [150, 100, 66, 44, 29, 20, 20, 20])
+        self.assertEqual(sum(counts), 449)
+        cfg = yaml.safe_load(Path(__file__).with_name("balanced.yaml").read_text())
+        sizes = population_sizes(cfg["num_samples"], cfg["iterations"], cfg["num_elites"], cfg["factor_decrease_num"])
+        self.assertEqual(sum(sizes), 994)
+
     def test_population_floor(self):
         counts = population_sizes(300, 30, 10, 1.25)
         self.assertEqual(counts[:4], [300, 240, 192, 153])

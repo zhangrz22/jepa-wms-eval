@@ -25,3 +25,24 @@ python research/icem/report.py /data3/zhangrongzhou/world-model/icem/v1
 PYTHONPATH=jepa-wms python research/icem/test_planner.py
 CUDA_VISIBLE_DEVICES=6 bash research/icem/run.sh pusht dino-wm --planner icem --smoke
 ```
+
+## 速度优先配置
+
+保留默认 original 配置和 v1 数据。fast 在 planner.yaml 之上应用 fast.yaml，十组使用相同预算。每轮新候选为 150、100、66、44、29、20、20、20，共 449 条。复用同观测的精英代价，闭环重规划最多额外评分 3 条平移精英。预测深度、目标函数、动作执行协议和浮点精度保持原配置。
+
+```bash
+ICEM_PROFILE=fast bash research/icem/launch.sh
+python research/icem/report.py /data3/zhangrongzhou/world-model/icem/fast-v1
+CUDA_VISIBLE_DEVICES=6 bash research/icem/run.sh pusht dino-wm --planner icem --icem-profile fast
+```
+
+比较两种预算时同时报告实际成功局数和单次规划 P50/P95。v1 只有 PointMaze 和 Push-T 各两个模型跑满，其他任务不能据此计算相对 v1 的加速比。
+
+## 折中配置 balanced
+
+```bash
+ICEM_PROFILE=balanced bash research/icem/launch.sh
+python research/icem/report.py /data3/zhangrongzhou/world-model/icem/balanced-v1
+```
+
+十组均为 240 个初始候选，衰减系数 1.35，10 个精英，16 轮共 994 条新序列，闭环最多另评 3 条平移精英。选择依据是 fast 在 Push-T × JEPA-WM 前 71 局仅成功 32 局，该任务属于调参数据。传入输出目录后可加 `--pusht-only` 或 `--exclude-pusht`，分开调度两部分。全量启动时会跳过同目录已完成的组。

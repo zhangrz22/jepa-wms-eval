@@ -38,12 +38,29 @@ def rows(folder):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
+    parser.add_argument("--profile", choices=["original", "fast", "balanced"], default="original")
+    subset = parser.add_mutually_exclusive_group()
+    subset.add_argument("--pusht-only", action="store_true")
+    subset.add_argument("--exclude-pusht", action="store_true")
     args = parser.parse_args()
     root = args.root.resolve()
     root.mkdir(exist_ok=True, parents=True)
-    lock = (root / "lock").open("a")
-    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    # A running Push-T pilot already holds "lock". A full run must hold both locks.
+    locks = []
+    for name, needed in (("lock", not args.exclude_pusht), ("others.lock", not args.pusht_only)):
+        if needed:
+            locks.append((root / name).open("a"))
+            fcntl.flock(locks[-1], fcntl.LOCK_EX | fcntl.LOCK_NB)
+    marker = root / "profile"
+    existing = marker.read_text().strip() if marker.exists() else ("original" if list(root.glob("icem_*")) else args.profile)
+    if existing != args.profile:
+        parser.error("Choose a separate results directory for each iCEM profile")
+    marker.write_text(args.profile)
     pending = [job for job in jobs() if not (root / job[0] / "done").exists()]
+    if args.pusht_only:
+        pending = [job for job in pending if job[1][0] == "pusht"]
+    if args.exclude_pusht:
+        pending = [job for job in pending if job[1][0] != "pusht"]
     retries = set()
     active = {}
     failed = []
@@ -90,7 +107,7 @@ def main():
                 env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu), JEPAWM_LOGS=str(folder),
                            OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1")
                 with (folder / "run.log").open("w") as out:
-                    proc = subprocess.Popen(["bash", str(HERE / "run.sh"), *cmd], env=env,
+                    proc = subprocess.Popen(["bash", str(HERE / "run.sh"), *cmd, "--icem-profile", args.profile], env=env,
                                             stdout=out, stderr=subprocess.STDOUT)
                 active[gpu] = (proc, name, count)
                 print(time.ctime(), gpu, name, proc.pid, "queued", len(pending), flush=True)
