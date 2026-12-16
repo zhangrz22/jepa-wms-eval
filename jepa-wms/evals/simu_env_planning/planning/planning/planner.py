@@ -257,8 +257,8 @@ class CEMPlanner(Planner):
         """
         Same as MPPIPlanner but without a policy network.
         Plan a sequence of actions using the learned world model.
-        This planner assumes independence between temporal dimensions: we sample actions according
-        to a diagonal Gaussian
+        By default innovations are independent. An optional noise transform
+        can correlate physical steps before applying the CEM marginal scales.
 
         Args:
                 z_init (torch.Tensor): Latent state from which to plan.
@@ -285,11 +285,17 @@ class CEMPlanner(Planner):
         predicted_best_encs_over_iterations = []
         if self.decode_each_iteration:
             pred_frames_over_iterations = []
-        # Iterate CEM
+        lean = getattr(self, "omit_diagnostics", False)
+        if lean and self.decode_each_iteration:
+            raise ValueError("Decoding requires the diagnostic rollout")
+        transform = getattr(self, "noise_transform", None)
         for itr in range(self.iterations):
-            actions[:, :] = mean.unsqueeze(1) + std.unsqueeze(1) * torch.randn(
+            noise = torch.randn(
                 plan_length, self.num_samples, self.action_dim, device=std.device, generator=self.local_generator
             )
+            if transform is not None:
+                noise = transform(noise)
+            actions[:, :] = mean.unsqueeze(1) + std.unsqueeze(1) * noise
             # Mean sample inclusion trick to never loose best previous action
             actions[:, 0, :] = mean
             # Apply clipping if max_norms is specified
@@ -301,7 +307,8 @@ class CEMPlanner(Planner):
                         actions[h, :, dims] = torch.clip(actions[h, :, dims], min=-maxnorm, max=maxnorm)
             # Compute elite actions
             cost = self.cost_function(actions, z_init).unsqueeze(1)
-            losses.append(cost.min().item())
+            if not lean:
+                losses.append(cost.min().item())
             # Gather all values
             if self.distribute_planner:
                 cost = torch.cat(FullGatherLayer.apply(cost), dim=0)
@@ -311,14 +318,17 @@ class CEMPlanner(Planner):
             elite_idxs = torch.topk(-cost.squeeze(1), self.num_elites, dim=0).indices
             elite_loss, elite_actions = cost[elite_idxs], all_actions[:, elite_idxs]  # [EL,1] , [H,EL,A]
             # Log the mean and std of the elite values
-            elite_means.append(elite_loss.mean().item())
-            elite_stds.append(elite_loss.std().item())
+            if not lean:
+                elite_means.append(elite_loss.mean().item())
+                elite_stds.append(elite_loss.std().item())
             # Update parameters with momentum
             new_mean = torch.mean(elite_actions, dim=1)
             new_std = torch.std(elite_actions, dim=1)
             # Apply momentum to mean and std updates
             mean = new_mean * (1 - self.momentum_mean) + mean * self.momentum_mean
             std = new_std * (1 - self.momentum_std) + std * self.momentum_std
+            if lean:
+                continue
             # Decoding logic
             predicted_best_encs = self.unroll(z_init, act_suffix=mean.unsqueeze(1))
             predicted_best_encs_over_iterations.append(predicted_best_encs)
@@ -414,6 +424,9 @@ class MPPIPlanner(Planner):
         predicted_best_encs_over_iterations = []
         if self.decode_each_iteration:
             pred_frames_over_iterations = []
+        lean = getattr(self, "omit_diagnostics", False)
+        if lean and self.decode_each_iteration:
+            raise ValueError("Decoding requires the diagnostic rollout")
         # Iterate MPPI
         for _ in range(self.iterations):
             # Sample actions
@@ -426,13 +439,15 @@ class MPPIPlanner(Planner):
             )
             # Compute costs
             cost = self.cost_function(actions, z_init).unsqueeze(1)
-            losses.append(cost.min().item())
+            if not lean:
+                losses.append(cost.min().item())
             # Get elite actions
             elite_idxs = torch.topk(-cost.squeeze(1), self.num_elites, dim=0).indices
             elite_loss, elite_actions = cost[elite_idxs], actions[:, elite_idxs]
             # Record statistics
-            elite_means.append(elite_loss.mean().item())
-            elite_stds.append(elite_loss.std().item())
+            if not lean:
+                elite_means.append(elite_loss.mean().item())
+                elite_stds.append(elite_loss.std().item())
             # Update parameters
             min_cost = cost.min(0)[0]
             score = torch.exp(self.temperature * (min_cost - elite_loss[:, 0]))  # increasing with elite_value
@@ -445,6 +460,8 @@ class MPPIPlanner(Planner):
                 )
                 / (score.sum(0) + 1e-9)
             )
+            if lean:
+                continue
             # Decoding logic
             predicted_best_encs = self.unroll(z_init, act_suffix=mean.unsqueeze(1))
             predicted_best_encs_over_iterations.append(predicted_best_encs)

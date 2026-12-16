@@ -109,7 +109,16 @@ def worker(rank, devices, filename, port):
     from src.utils.distributed import init_distributed
     import torch.distributed as dist
 
-    init_distributed(port=port, rank_and_world_size=(rank, len(devices)))
+    # Another independent worker can bind the port between selection and spawn.
+    for attempt in range(4):
+        try:
+            init_distributed(port=port, rank_and_world_size=(rank, len(devices)))
+            break
+        except RuntimeError as exc:
+            if len(devices) != 1 or "EADDRINUSE" not in str(exc) or attempt == 3:
+                raise
+            port = None  # init_distributed chooses a new single-rank port
+
     try:
         process_main(parser.parse_args([]), rank, filename, len(devices), cuda_devices)
     finally:
@@ -124,6 +133,7 @@ def main():
     parser.add_argument("--smoke", action="store_true", help="single-GPU quick_debug integration run")
     parser.add_argument("--variant", help="run one released task variant")
     parser.add_argument("--gpus", type=int, default=1)
+    parser.add_argument("--planner", choices=["cem", "optcem", "optcem-spectral", "mppi", "gradcem", "fixed-hybrid", "spectral-short"], default="cem")
     args = parser.parse_args()
     if args.gpus < 1:
         parser.error("--gpus must be positive")
@@ -137,8 +147,27 @@ def main():
     os.chdir(ROOT)
     try:
         cfg = config_for(args.dataset, args.model)
+        if args.planner in ("optcem", "optcem-spectral", "mppi", "gradcem", "fixed-hybrid", "spectral-short"):
+            if args.model not in ("jepa-wm", "dino-wm") or args.dataset not in ("pusht", "pointmaze", "wall", "metaworld"):
+                parser.error("Unsupported optimized CEM combination")
+            sys.path.insert(0, str(BASE))
+            cfg["optcem"] = {"dtype": "fp32", "compile_mode": "default"}
+            if args.planner in ("fixed-hybrid", "spectral-short"):
+                from research.optcem.ablation import configure
+                if args.dataset == "metaworld":
+                    parser.error("Open-loop ablations only")
+                configure(cfg, args.planner, args.model)
+            if args.planner == "gradcem":
+                cfg["optcem"]["gradcem"] = {"chunk": 10, "lr": 0.1}
+                cfg["planner"].update(num_samples=100, num_elites=20, iterations=10)
+            if args.planner == "mppi":
+                cfg["planner"].update(planner_name="mppi", max_std=2.0, temperature=0.5)
+            if args.planner == "optcem-spectral":
+                cfg["optcem"]["spectral_frames"] = 5
         check_requirements(args.dataset, cfg)
         devices = select_devices(args.gpus)
+        if args.planner in ("fixed-hybrid", "spectral-short") and any(d["index"] not in (6,7,8,9) for d in devices):
+            parser.error("Ablations restricted to GPUs 6-9")
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Preflight failed: {exc}\n")
     if args.check:

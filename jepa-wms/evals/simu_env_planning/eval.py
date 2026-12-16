@@ -190,7 +190,11 @@ def main_distributed_episodes_eval(cfg: dict, model=None, dset=None, preprocesso
     # Build Logger, Agent, and start the evaluation loop
     logger = Logger(cfg)
 
-    agent = GC_Agent(cfg, model, dset=dset, preprocessor=preprocessor)
+    agent_type = GC_Agent
+    if cfg.get("optcem"):
+        from research.optcem.agent import LocalAgent
+        agent_type = LocalAgent
+    agent = agent_type(cfg, model, dset=dset, preprocessor=preprocessor)
     cfg.task_indices, cfg.episodes_per_task = compute_task_distribution(cfg)
     log.info(f"Rank {cfg.rank}: \n {cfg.task_indices=} \n {cfg.episodes_per_task=}")
     # The multitask wrapper allows to iterate over the task-specific envs
@@ -251,6 +255,8 @@ def main_distributed_episodes_eval(cfg: dict, model=None, dset=None, preprocesso
             if (task_idx, ep) in processed_episodes:
                 continue  # Skip duplicate dummy episodes logging
             processed_episodes.add((task_idx, ep))
+            if cfg.get("optcem"):
+                agent.record(episode=int(ep), success=float(success), seconds=episode_end_time - episode_start_time)
             ep_rewards.append(ep_reward)
             ep_successes.append(success)
             ep_expert_successes.append(expert_success)
