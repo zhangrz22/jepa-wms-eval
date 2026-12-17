@@ -12,18 +12,21 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "jepa-wms/scripts"))
 from pusht_gpu_utils import probe
 
+NO_GUIDE = os.getenv("LIUMQ_NO_GUIDE") == "1"
 TASKS = ["pointmaze", "pusht", "wall", "reach", "reach-wall"]
 MODELS = ["jepa-wm", "dino-wm"]
 
 
 def jobs():
     for method in ["liumq3090"]:
-        for task in TASKS:
+        for task in (["reach", "reach-wall"] if NO_GUIDE else TASKS):
             for model in MODELS:
                 dataset = "metaworld" if task.startswith("reach") else task
                 args = [dataset, model, "--planner", method]
                 if dataset == "metaworld":
                     args += ["--variant", task]
+                if NO_GUIDE:
+                    args.append("--no-hand-guidance")
                 yield f"{method}_{task}_{model}", args, 48 if dataset == "metaworld" else 96
 
 
@@ -62,8 +65,12 @@ def main():
             if process.poll() is None:
                 continue
             folder = root / name
-            episodes = [r["episode"] for r in rows(folder) if "episode" in r]
+            records = rows(folder)
+            episodes = [r["episode"] for r in records if "episode" in r]
             ok = process.returncode == 0 and sorted(episodes) == list(range(count))
+            if NO_GUIDE:
+                calls = [r for r in records if "plan_s" in r]
+                ok = ok and len(calls) == count * 7 and all(r.get("guide") is False for r in calls)
             (folder / ("done" if ok else "failed")).write_text(str(process.returncode))
             if not ok:
                 if name not in retries:
@@ -83,7 +90,7 @@ def main():
                 continue
             for card in cards:
                 gpu = card["index"]
-                if gpu not in range(6, 10) or not pending or gpu in active or not card["idle"] or not card["name"].endswith("RTX 3090"):
+                if (not NO_GUIDE and gpu not in range(6, 10)) or not pending or gpu in active or not card["idle"] or not card["name"].endswith("RTX 3090"):
                     continue
                 if allowed is not None and not {str(gpu), card["uuid"]}.intersection(allowed.split(",")):
                     continue

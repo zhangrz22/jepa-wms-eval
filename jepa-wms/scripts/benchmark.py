@@ -126,7 +126,10 @@ def main():
     parser.add_argument("--variant", help="run one released task variant")
     parser.add_argument("--gpus", type=int, default=1)
     parser.add_argument("--planner", choices=["cem", "liumq3090"], default="cem")
+    parser.add_argument("--no-hand-guidance", action="store_true")
     args = parser.parse_args()
+    if args.no_hand_guidance and (args.planner != "liumq3090" or args.dataset != "metaworld"):
+        parser.error("--no-hand-guidance requires MetaWorld and --planner liumq3090")
     if args.planner == "liumq3090":
         if args.model not in ("jepa-wm", "dino-wm") or args.dataset not in ("wall", "pointmaze", "pusht", "metaworld"):
             parser.error("Unsupported liumq combination")
@@ -152,6 +155,8 @@ def main():
             cfg["liumq"] = json.loads((BASE / "experiments/configs" / f"{preset_name}.json").read_text())
             # Leave fp32_objective unchanged: it also controls Adam incumbent selection.
             cfg["liumq"].update(dtype="fp32", fp8_cem=False, restart_fp8_cem=False)
+            if args.no_hand_guidance:
+                cfg["liumq"].update(damp_reach=False, goal_feedback=False)
         check_requirements(args.dataset, cfg)
         devices = select_devices(args.gpus)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
