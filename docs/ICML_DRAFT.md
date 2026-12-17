@@ -338,7 +338,7 @@ The [replay instrument](../research/paper/trace.py) records all eleven refinemen
 
 ## Appendix D. Additional baselines
 
-**Table D1. Completed historical runs.** Each cell gives successes over episodes followed by seconds. Original CEM reports **mean episode time** including simulator overhead. The other columns report **P50/P95 per planning call**. The original CEM archive contains no comparable planning percentiles. D and J denote DINO-WM and JEPA-WM.
+**Table D1. Historical results with separate timing definitions.** Each cell gives successes over episodes followed by seconds. Original CEM reports **mean episode time** including simulator overhead. The other columns report **P50/P95 per planning call**. The original CEM archive contains no comparable planning percentiles. We exclude these episode means from all latency rankings and speedup calculations. A separate four-episode Push-T [timing pilot](../research/optcem/PILOT.md) measured synchronized native planning P50/P95 of 150.77/150.81 s for DINO-WM and 131.37/131.52 s for JEPA-WM. These development measurements do not cover the 96-episode protocol. D and J denote DINO-WM and JEPA-WM.
 
 | Setting | Original CEM | COSTGRAD | DemoProp-Restrict |
 |---|---:|---:|---:|

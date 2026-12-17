@@ -115,3 +115,29 @@ adaptive handoff tests, switches after five rounds and retains the ten Adam step
 neighborhood test and optional retry. A retry adds five CEM rounds and ten Adam steps.
 Compare each control to the existing liumq3090 FP32 runs. The controls share an
 initial round count, not a guaranteed latency budget. Only GPUs 6–9 are eligible.
+
+## Original CEM timing
+
+Use `--planner original-cem` to measure the native CEM planner with the same
+CUDA-synchronized FP32 agent.act timer as CEM-Opt. The native predictor, CEM
+sampling and mean-trajectory diagnostics are preserved. Warmup scores the
+population and a singleton once per encountered horizon using a cloned generator.
+Goal encoding, simulator steps and video generation are outside the timer.
+Use the rerun's own success counts together with its latency. The historical
+episode means in Appendix D cannot be converted into planning percentiles.
+
+```bash
+OPTCEM_METHOD=original-cem bash research/optcem/benchmark.sh --check-all
+OPTCEM_METHOD=original-cem OPTCEM_GPUS=0,1,2,3,4,5,6,7,8,9 bash research/optcem/launch.sh
+```
+
+The queue gives the four previously requested no-guidance jobs first choice of
+idle GPUs. The output root is /data3/zhangrongzhou/world-model/original-cem/fp32-v1.
+It writes summary.md after each job. Use the following commands to inspect an
+existing queue without starting another one.
+
+```bash
+root=/data3/zhangrongzhou/world-model/original-cem/fp32-v1
+OPTCEM_METHOD=original-cem python research/optcem/status.py "$root"
+python research/optcem/native_report.py "$root"
+```

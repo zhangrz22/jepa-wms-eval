@@ -25,7 +25,7 @@ def jobs():
                 for model in reversed(MODELS):
                     yield f"{arm}_{task}_{model}", [task, model, "--planner", arm], 96
         return
-    if method not in ("optcem", "optcem-spectral", "mppi", "gradcem"):
+    if method not in ("original-cem", "optcem", "optcem-spectral", "mppi", "gradcem"):
         raise ValueError("Unknown OPTCEM_METHOD")
     for task in TASKS:
         for model in MODELS:
@@ -57,6 +57,26 @@ def main():
     active = {}
     failed = []
     allowed = os.getenv("CUDA_VISIBLE_DEVICES", "6,7,8,9")
+
+    def publish():
+        if os.getenv("OPTCEM_METHOD") == "original-cem":
+            from native_report import report
+            tmp = root / "summary.md.tmp"
+            tmp.write_text(report(root))
+            tmp.replace(root / "summary.md")
+
+    publish()
+    if os.getenv("OPTCEM_METHOD") == "original-cem":
+        prior = root.parents[1] / "liumq3090/fp32-no-guide-v1"
+        print(time.ctime(), "Native CEM jobs pending:", len(pending), flush=True)
+        while prior.exists() and len(list(prior.glob("liumq3090_*/run.log"))) < 4:
+            state = subprocess.run(["systemctl", "--user", "is-active", "jepa-mw-no-guide-v1"],
+                                   capture_output=True, text=True)
+            if state.stdout.strip() != "active":
+                break
+            time.sleep(15)
+        print(time.ctime(), "Polling for idle GPUs", flush=True)
+
     while pending or active:
         for gpu, (process, name, count) in list(active.items()):
             if process.poll() is None:
@@ -76,6 +96,7 @@ def main():
                     failed.append(name)
             print(time.ctime(), gpu, name, "done" if ok else "failed", flush=True)
             del active[gpu]
+            publish()
         if pending:
             try:
                 cards = probe()["gpus"]

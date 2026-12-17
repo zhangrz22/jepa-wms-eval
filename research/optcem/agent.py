@@ -54,6 +54,12 @@ class LocalAgent(GC_Agent):
         torch.set_float32_matmul_precision("highest")
         torch.backends.cudnn.allow_tf32 = False
         model.float().eval()
+        if self.arm == "original-cem":
+            self.mppi = self.spectral = False
+            if cfg.planner.planner_name != "cem" or p.decode_each_iteration or p.distribute_planner:
+                raise ValueError("Expected native single-rank CEM without video decoding")
+            self.warmed = set()
+            return
         self.fast = _get_fast_unroll_for_model(model, dict(cfg.optcem))
         self.native = p.unroll
         self.mppi = cfg.planner.planner_name == "mppi"
@@ -109,6 +115,15 @@ class LocalAgent(GC_Agent):
         if not self.mppi and p.max_norms is not None:
             for dims, limit in zip(p.max_norm_dims, p.max_norms):
                 a[:, :, dims] = a[:, :, dims].clamp(-limit, limit)
+        if self.arm == "original-cem":
+            # Exercise both native batch sizes without advancing the planner RNG.
+            for batch in (a, a[:, :1].contiguous()):
+                if not torch.isfinite(p.cost_function(batch, z)).all():
+                    raise ValueError("Non-finite native CEM warmup")
+            self.record(sampler=self.arm, horizon=horizon, precision=torch.get_float32_matmul_precision(),
+                        cudnn_tf32=torch.backends.cudnn.allow_tf32, candidates=p.num_samples * p.iterations)
+            self.warmed.add(horizon)
+            return
         ref = self.objective(self.native(z, a), a).flatten()
         opt = self.objective(self.fast_final(z, a), a).flatten()
         overlap = len(set(ref.topk(p.num_elites, largest=False).indices.tolist()) &
