@@ -18,6 +18,20 @@ MODELS = ["jepa-wm", "dino-wm"]
 
 
 def jobs():
+    profile = os.getenv("MW_PROFILE")
+    if profile:
+        assert NO_GUIDE
+        from sweep import ARMS, DEV, ALL
+        dev = profile == "screen"
+        assert dev or profile in ARMS
+        for arm in (ARMS if dev else [profile]):
+            for task, model in (DEV if dev else ALL):
+                args = ["metaworld", model, "--planner", "liumq3090", "--variant", task,
+                        "--no-hand-guidance", "--mw-profile", arm]
+                if dev:
+                    args.append("--mw-dev12")
+                yield f"{arm}_{task}_{model}", args, 12 if dev else 48
+        return
     for method in ["liumq3090"]:
         for task in (["reach", "reach-wall"] if NO_GUIDE else TASKS):
             for model in MODELS:

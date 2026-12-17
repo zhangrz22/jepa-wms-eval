@@ -127,7 +127,11 @@ def main():
     parser.add_argument("--gpus", type=int, default=1)
     parser.add_argument("--planner", choices=["cem", "liumq3090"], default="cem")
     parser.add_argument("--no-hand-guidance", action="store_true")
+    parser.add_argument("--mw-profile", choices=["warm100", "cold70", "warm70", "warm50"])
+    parser.add_argument("--mw-dev12", action="store_true")
     args = parser.parse_args()
+    if (args.mw_profile or args.mw_dev12) and (not args.no_hand_guidance or args.smoke or args.gpus != 1):
+        parser.error("MetaWorld profiles require single-GPU no-guidance evaluation")
     if args.no_hand_guidance and (args.planner != "liumq3090" or args.dataset != "metaworld"):
         parser.error("--no-hand-guidance requires MetaWorld and --planner liumq3090")
     if args.planner == "liumq3090":
@@ -157,6 +161,11 @@ def main():
             cfg["liumq"].update(dtype="fp32", fp8_cem=False, restart_fp8_cem=False)
             if args.no_hand_guidance:
                 cfg["liumq"].update(damp_reach=False, goal_feedback=False)
+                if args.mw_profile:
+                    cfg["liumq"]["warm_start"] = args.mw_profile.startswith("warm")
+                    cfg["planner"]["var_scale"] *= int(args.mw_profile[4:]) / 100
+                if args.mw_dev12:
+                    cfg["meta"]["eval_episodes"] = 12
         check_requirements(args.dataset, cfg)
         devices = select_devices(args.gpus)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:

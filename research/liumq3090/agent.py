@@ -73,7 +73,8 @@ class LocalAgent(GC_Agent):
         meta = self.planner.last_plan_meta
         if not torch.isfinite(action).all() or not math.isfinite(meta["final_min_cost"]):
             raise ValueError("Nonfinite search result")
-        self.record(plan_s=elapsed, peak_bytes=torch.cuda.max_memory_allocated(), guide=self.guide,
+        self.record(used_warm_start=meta["used_warm_start"], var_scale=float(self.planner.var_scale),
+                    plan_s=elapsed, peak_bytes=torch.cuda.max_memory_allocated(), guide=self.guide,
                     **{k: meta[k] for k in ("total_candidates", "total_pred_steps", "cem_iters",
                                             "adam_steps_run", "did_restart", "final_min_cost")})
         return action
