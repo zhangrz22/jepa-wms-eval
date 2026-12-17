@@ -25,7 +25,7 @@ def jobs():
                 for model in reversed(MODELS):
                     yield f"{arm}_{task}_{model}", [task, model, "--planner", arm], 96
         return
-    if method not in ("optcem", "optcem-spectral", "mppi", "gradcem"):
+    if method not in ("optcem", "optcem-spectral", "mppi", "cem-gd", "gradcem"):
         raise ValueError("Unknown OPTCEM_METHOD")
     for task in TASKS:
         for model in MODELS:

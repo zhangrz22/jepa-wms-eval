@@ -115,3 +115,38 @@ adaptive handoff tests, switches after five rounds and retains the ten Adam step
 neighborhood test and optional retry. A retry adds five CEM rounds and ten Adam steps.
 Compare each control to the existing liumq3090 FP32 runs. The controls share an
 initial round count, not a guaranteed latency budget. Only GPUs 6–9 are eligible.
+
+## CEM-GD paper adaptation
+
+Use planner name `cem-gd`. This path follows [Huang et al., Algorithm 1 and Section 3](https://arxiv.org/abs/2112.07746).
+It is separate from GradCEM. We take five rounds, a 10% elite fraction, truncated Gaussian sampling,
+0.1 moment retention and best-across-rounds selection from the
+[optimizer](https://github.com/KevinHuang8/CEM-GD/blob/9c7668264e40904d679e4f22f214a4d7951ce3a4/mbrl/planning/gradient_optimizer.py)
+and the corresponding PETS notebook. The paper takes precedence where the release differs.
+In particular, we use projected gradient descent instead of the release's custom Adam.
+
+- At each new goal start at zero with unit proposal variance. Score 3,000 candidates in each of
+  five rounds, using chunks of 300. Keep 300 elites per round. This totals 15,000 CEM scores
+  before refinement, compared with 9,000 for the full open-loop CEM reference.
+- On replanning, shift the previous solution by the executed prefix and repeat its last block
+  to fill the horizon. Score ten candidates and retain one per round for 50 CEM scores.
+  Open-loop tasks never enter this cheaper regime.
+- Refine the best single sequence for up to ten updates. Reset the step size to 0.01 each update,
+  multiply it by 0.67 on rejection, and stop after eight unsuccessful trials. Accept only strict
+  decreases in the frozen terminal objective. Score the returned plan again.
+- Retain JEPA-WMs action bounds, packed horizon, objective, execution prefix and episode protocol.
+  This adapts the original 45-step control experiments to the local tasks. The agent uses FP32,
+  checks predictor agreement before timing, and logs CEM counts, trial and backward counts,
+  costs, peak allocation and synchronized per-call latency.
+
+From the worktree root in the jepa-wms environment, these checks do not launch evaluations.
+
+```bash
+PYTHONPATH="$PWD:$PWD/jepa-wms" python -m research.optcem.test_cem_gd
+OPTCEM_METHOD=cem-gd bash research/optcem/benchmark.sh --check-all
+```
+
+To run later, use `bash research/optcem/benchmark.sh pusht dino-wm --planner cem-gd --smoke`
+for one episode. The ten-setting queue uses
+`OPTCEM_METHOD=cem-gd OPTCEM_GPUS=0,1,2,3,4,5,6,7,8,9 bash research/optcem/launch.sh`.
+PointMaze requires a physical index below eight due to mujoco-py.

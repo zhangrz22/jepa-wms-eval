@@ -133,7 +133,7 @@ def main():
     parser.add_argument("--smoke", action="store_true", help="single-GPU quick_debug integration run")
     parser.add_argument("--variant", help="run one released task variant")
     parser.add_argument("--gpus", type=int, default=1)
-    parser.add_argument("--planner", choices=["cem", "optcem", "optcem-spectral", "mppi", "gradcem", "fixed-hybrid", "spectral-short"], default="cem")
+    parser.add_argument("--planner", choices=["cem", "optcem", "optcem-spectral", "mppi", "cem-gd", "gradcem", "fixed-hybrid", "spectral-short"], default="cem")
     args = parser.parse_args()
     if args.gpus < 1:
         parser.error("--gpus must be positive")
@@ -147,7 +147,7 @@ def main():
     os.chdir(ROOT)
     try:
         cfg = config_for(args.dataset, args.model)
-        if args.planner in ("optcem", "optcem-spectral", "mppi", "gradcem", "fixed-hybrid", "spectral-short"):
+        if args.planner in ("optcem", "optcem-spectral", "mppi", "cem-gd", "gradcem", "fixed-hybrid", "spectral-short"):
             if args.model not in ("jepa-wm", "dino-wm") or args.dataset not in ("pusht", "pointmaze", "wall", "metaworld"):
                 parser.error("Unsupported optimized CEM combination")
             sys.path.insert(0, str(BASE))
@@ -157,6 +157,9 @@ def main():
                 if args.dataset == "metaworld":
                     parser.error("Open-loop ablations only")
                 configure(cfg, args.planner, args.model)
+            if args.planner == "cem-gd":
+                cfg["optcem"]["arm"] = "cem-gd"
+                cfg["planner"].update(num_samples=3000, num_elites=300, iterations=5)
             if args.planner == "gradcem":
                 cfg["optcem"]["gradcem"] = {"chunk": 10, "lr": 0.1}
                 cfg["planner"].update(num_samples=100, num_elites=20, iterations=10)

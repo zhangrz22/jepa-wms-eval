@@ -35,7 +35,13 @@ class LocalAgent(GC_Agent):
             install_planner(cfg, self, model, dict(cfg.optcem.hybrid), get_default_sdpa(model))
             self.warmed = set()
             return
-        if self.arm == "spectral-short":
+        if self.arm == "cem-gd":
+            from research.optcem.cem_gd import plan
+            model.requires_grad_(False)
+            model.model.requires_grad_(False)
+            p.cemgd_previous = None
+            p.plan = partial(plan, p)
+        elif self.arm == "spectral-short":
             if (p.iterations, p.num_samples, p.num_elites) not in ((5,300,10),(5,150,5)):
                 raise ValueError("Unexpected short search budget")
         elif self.gradcem:
@@ -72,6 +78,8 @@ class LocalAgent(GC_Agent):
     def set_goal(self, goal_state):
         if self.arm == "fixed-hybrid":
             self.planner.reset_episode_state()
+        if self.arm == "cem-gd":
+            self.planner.cemgd_previous = None
         super().set_goal(goal_state)
 
     def fast_final(self, z, actions):
@@ -87,7 +95,8 @@ class LocalAgent(GC_Agent):
         p = self.planner
         z = self.model.encode(obs.to(self.device).unsqueeze(0), act=True)
         gen = self.local_gpu_generator.clone_state()
-        raw = torch.randn(horizon, p.num_samples, p.action_dim, device=p.device, generator=gen)
+        width = 300 if self.arm == "cem-gd" else p.num_samples
+        raw = torch.randn(horizon, width, p.action_dim, device=p.device, generator=gen)
         if self.gradcem:
             from research.optcem.gradcem import evaluate
             ref = self.objective(self.native(z, raw), raw, keepdims=False).flatten()
@@ -99,6 +108,21 @@ class LocalAgent(GC_Agent):
                         gradient_norm=float(grad.norm()), candidates=p.num_samples*p.iterations)
             if not torch.allclose(opt, ref, rtol=1e-3, atol=1e-5) or overlap < 19 or not float(grad.norm()) > 0:
                 raise RuntimeError("GradCEM warmup mismatch")
+            self.warmed.add(horizon)
+            return
+        if self.arm == "cem-gd":
+            from research.optcem.gradcem import evaluate
+            ref = self.objective(self.native(z, raw), raw, keepdims=False).flatten()
+            opt = self.objective(p.unroll(z, raw), raw, keepdims=False).flatten()
+            _, grad = evaluate(p, z, raw[:, :1], 1)
+            small = raw[:, :10].contiguous()
+            check = self.objective(p.unroll(z, small), small, keepdims=False).flatten()
+            torch.testing.assert_close(opt, ref, rtol=1e-3, atol=1e-5)
+            torch.testing.assert_close(check, ref[:10], rtol=1e-3, atol=1e-5)
+            if not grad.isfinite().all() or not grad.norm() > 0:
+                raise ValueError("Invalid CEM-GD warmup gradient")
+            self.record(sampler=self.arm, horizon=horizon, gradient_norm=float(grad.norm()),
+                        max_cost_error=float((opt-ref).abs().max()))
             self.warmed.add(horizon)
             return
         if self.mppi:
@@ -141,7 +165,7 @@ class LocalAgent(GC_Agent):
         seconds = perf_counter() - start
         if action.dtype != torch.float32 or not torch.isfinite(action).all():
             raise ValueError("Expected finite FP32 actions")
-        details = {}
+        details = self.planner.cemgd_stats if self.arm == "cem-gd" else {}
         if self.arm == "fixed-hybrid":
             meta = self.planner.last_plan_meta
             passes = 1 + int(meta["did_restart"])
