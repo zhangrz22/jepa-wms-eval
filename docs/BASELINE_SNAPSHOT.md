@@ -1,5 +1,7 @@
 # 规划评测结果汇总
 
+[补充基线逐组结果](BASELINE_SUPPLEMENT.md) · [论文附录 D](ICML_DRAFT.md#appendix-d-additional-baselines) 包含原始 CEM、COSTGRAD、GRASP 和 DemoProp 两个变体。
+
 2026-12-16 00:04 北京时间 · RTX 3090。按同任务同局号截取共同完成部分。iCEM 使用 balanced，其他方法使用 fp32-v1。
 
 ## 开放环任务

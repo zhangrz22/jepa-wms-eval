@@ -335,3 +335,37 @@ The combined controller reaches 155/192 compared with 60/192 for CEM-Opt, with a
 The [evaluation notes](../research/optcem/README.md) describe numerical checks, compilation, and the two five-round controls. The [planner](../experiments/hybrid_planner.py) consumes the [300-candidate](../experiments/configs/spectral300.json) and [150-candidate](../experiments/configs/spectral150.json) configurations with FP32 overrides. The [spectrum diagnostic](../research/adaptive_spectrum/README.md) defines the zero-action gradient probe. In the [paired feedback test](../research/adaptive_spectrum/full96.py), elite innovation power relative to population power is clipped to [0.5, 2], multiplied by the fixed prior, renormalized, and mixed equally with the previous spectrum.
 
 The [replay instrument](../research/paper/trace.py) records all eleven refinement evaluations, verifies the first two seeds against the last population, and replays four choices per scene. The [analysis](../research/paper/selection.py) uses a fixed bootstrap seed of 2026. The [audit](../research/paper/audit.py) reads completed episode records and checks the trajectory counts. Raw logs and model weights are external to the manuscript. Exact commands and dependencies are in the [artifact instructions](../research/paper/README.md).
+
+## Appendix D. Additional baselines
+
+**Table D1. Completed historical runs.** Each cell gives successes over episodes followed by seconds. Original CEM reports **mean episode time** including simulator overhead. The other columns report **P50/P95 per planning call**. The original CEM archive contains no comparable planning percentiles. D and J denote DINO-WM and JEPA-WM.
+
+| Setting | Original CEM | COSTGRAD | DemoProp-Restrict |
+|---|---:|---:|---:|
+| Push-T D | 62/96 · 153.43 | 0/96 · 57.91/58.14 | 68/96 · 1.66/1.68 |
+| Push-T J | 62/96 · 131.97 | 55/96 · 54.35/54.47 | 70/96 · 1.45/1.46 |
+| PointMaze D | 77/96 · 115.47 | 78/96 · 47.62/47.81 | 63/96 · 1.26/1.28 |
+| PointMaze J | 83/96 · 131.94 | 73/96 · 53.96/54.12 | 62/96 · 1.44/1.45 |
+| Wall D | 61/96 · 144.13 | 37/96 · 56.15/56.35 | 62/96 · 1.58/1.58 |
+| Wall J | 72/96 · 132.04 | 46/96 · 54.18/54.30 | 67/96 · 1.45/1.46 |
+| Reach D | 17/48 · 336.41 | 27/48 · 22.71/22.94 | 20/48 · 1.23/1.23 |
+| Reach J | 19/48 · 402.88 | 14/48 · 27.06/27.20 | 21/48 · 1.48/1.51 |
+| Reach-Wall D | 19/48 · 339.07 | 17/48 · 22.94/23.05 | 18/48 · 1.20/1.20 |
+| Reach-Wall J | 6/48 · 401.93 | 0/48 · 27.21/27.33 | 15/48 · 1.45/1.45 |
+
+Original CEM uses the released planning budget. Push-T D uses an eight-rank episode manifest, so differences from the single-rank runs need not be paired. The local COSTGRAD reproduction retains 128 of 256 positions. Both zero-success runs completed their full schedules. Their cause remains unresolved, limiting conclusions about the original method.
+
+DemoProp-Restrict retrieves 100 demonstration windows using proprioceptive keys, scores them with the frozen model and returns the best without further search. The timer includes retrieval and excludes index construction. This external source of actions changes the information available to the planner. We exclude these comparisons from the speed ratios in Table 1.
+
+**Table D2. Additional optimizer runs.** Entries give successes over completed episodes and P50/P95 seconds per planning call. Only GRASP on Push-T D and PointMaze D reached 96 episodes. All other numeric entries are interrupted prefixes subject to stopping bias. A dash indicates no completed episodes. Neither method completed a feedback setting.
+
+| Setting | GRASP | DemoProp-Warm |
+|---|---:|---:|
+| Push-T D | 19/96 · 36.69/37.40 | 9/13 · 149.91/150.07 |
+| Push-T J | 14/53 · 101.66/107.17 | 11/15 · 131.56/132.08 |
+| PointMaze D | 25/96 · 32.19/33.52 | 13/17 · 114.93/115.08 |
+| PointMaze J | 13/53 · 101.75/106.58 | 12/15 · 130.89/130.99 |
+| Wall D | 4/51 · 36.59/38.05 | — |
+| Wall J | 2/21 · 104.06/110.47 | — |
+
+The GRASP adaptation uses 500 joint updates of actions and virtual states plus 500 action synchronization updates per plan. Its terminal visual objective omits the proprioceptive penalty. DemoProp-Warm initializes search from demonstrations and is distinct from the retrieval-only variant in Table D1. We report interrupted runs for transparency and draw no full-suite comparison from them. See the [supplementary records](BASELINE_SUPPLEMENT.md) for episode means, call counts, and run identifiers.
