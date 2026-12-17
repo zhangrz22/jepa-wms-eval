@@ -5,6 +5,7 @@ profile="${ICEM_PROFILE:-original}"
 case "$profile" in
     original) version=v1 ;;
     fast) version=fast-v1 ;;
+    initial150) version=initial150-v1 ;;
     balanced) version=balanced-v1 ;;
     *) echo "Unknown ICEM_PROFILE" >&2; exit 2 ;;
 esac

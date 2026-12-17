@@ -108,6 +108,12 @@ class GC_Agent:
 
     @torch.no_grad()
     def set_goal(self, goal_state):
+        import os
+        self.hand_feedback = os.getenv("JEPA_REACH_GUIDE") == "1"
+        if self.hand_feedback:
+            assert self.cfg.task_specification.task == "mw-reach-wall"
+            self.hand_target = goal_state["proprio"]
+            self.initial_distance = None
         """
         goal_state:
         - rgb : [T, C, H, W] if not cfg.task_specification.obs_concat_channels with T >= tubelet_size_enc
@@ -182,6 +188,7 @@ class GC_Agent:
         Returns:
                 torch.Tensor: Action to take in the environment.
         """
+        raw_obs = obs
         if self.cfg.task_specification.obs == "rgb":
             obs = obs.to(self.device, non_blocking=True).unsqueeze(0)
         elif self.cfg.task_specification.obs == "rgb_state":
@@ -197,9 +204,17 @@ class GC_Agent:
             steps_left=steps_left,
         )
         result = a.cpu()
+        feedback = {}
+        if self.hand_feedback:
+            result, distance, gain = damp_reach_actions(
+                result, raw_obs["proprio"], self.hand_target, self.initial_distance, self.preprocessor, goal_feedback=True
+            )
+            if self.initial_distance is None:
+                self.initial_distance = distance
+            feedback = dict(guide=True, gain=gain, distance=distance)
         if self.cfg.planner.planner_name == "icem":
             torch.cuda.synchronize()
-            self.record(plan_s=time.perf_counter() - start, peak_bytes=torch.cuda.max_memory_allocated(),
+            self.record(**feedback, plan_s=time.perf_counter() - start, peak_bytes=torch.cuda.max_memory_allocated(),
                         counts=self.planner.counts, best_cost=float(self._prev_losses[-1].item()))
         return result
 
@@ -208,3 +223,24 @@ class GC_Agent:
         from pathlib import Path
         with (Path(self.cfg.work_dir) / f"planning-{self.cfg.rank}.jsonl").open("a") as out:
             print(json.dumps(metrics, allow_nan=False), file=out)
+
+
+# Same feedback as experiments/paired_eval_mw.py in research/liumq-3090.
+def damp_reach_actions(action, proprio, goal, initial_distance, preprocessor, *, goal_feedback=False):
+    """Blend planned XYZ commands with zero or a proportional correction near a hand goal."""
+    error = goal[-1, :3] - proprio[-1, :3]
+    distance = float(error.norm())
+    if initial_distance is None:
+        initial_distance = distance
+    gain = min(1., 2 * distance / initial_distance) if initial_distance else float(distance > 0)
+    if gain < 1:
+        physical = preprocessor.denormalize_actions(action.reshape(-1, 4))
+        physical[:, :3] = physical[:, :3].clamp(-1, 1) * gain
+        if goal_feedback and initial_distance:
+            # The correction norm equals gain inside the damping region.
+            # No simulator state, success threshold or action scale is required.
+            physical[:, :3] += (1 - gain) * (2 * error / initial_distance)
+        out = preprocessor.normalize_actions(physical)
+        out[:, 3] = action.reshape(-1, 4)[:, 3]
+        action = out.reshape_as(action)
+    return action, distance, gain

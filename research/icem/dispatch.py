@@ -38,10 +38,11 @@ def rows(folder):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
-    parser.add_argument("--profile", choices=["original", "fast", "balanced"], default="original")
+    parser.add_argument("--profile", choices=["original", "fast", "balanced", "initial150"], default="original")
     subset = parser.add_mutually_exclusive_group()
     subset.add_argument("--pusht-only", action="store_true")
     subset.add_argument("--exclude-pusht", action="store_true")
+    subset.add_argument("--pusht-wall", action="store_true")
     args = parser.parse_args()
     root = args.root.resolve()
     root.mkdir(exist_ok=True, parents=True)
@@ -57,6 +58,8 @@ def main():
         parser.error("Choose a separate results directory for each iCEM profile")
     marker.write_text(args.profile)
     pending = [job for job in jobs() if not (root / job[0] / "done").exists()]
+    if args.pusht_wall:
+        pending = [job for job in pending if job[1][0] in ("pusht", "wall")]
     if args.pusht_only:
         pending = [job for job in pending if job[1][0] == "pusht"]
     if args.exclude_pusht:
@@ -66,7 +69,7 @@ def main():
     failed = []
     allowed = os.getenv("CUDA_VISIBLE_DEVICES")
     while pending or active:
-        for gpu, (process, name, count) in list(active.items()):
+        for gpu, (process, name, count, lease) in list(active.items()):
             if process.poll() is None:
                 continue
             folder = root / name
@@ -81,6 +84,7 @@ def main():
                 else:
                     failed.append(name)
             print(time.ctime(), gpu, name, "done" if ok else "failed", flush=True)
+            lease.close()
             del active[gpu]
         if pending:
             try:
@@ -100,6 +104,14 @@ def main():
                               if job[1][0] != "pointmaze" or gpu < 8), None)
                 if index is None:
                     continue
+                lock_dir = Path.home() / ".cache/jepa-wms-gpu-locks"
+                lock_dir.mkdir(parents=True, exist_ok=True)
+                lease = (lock_dir / card["uuid"]).open("a")
+                try:
+                    fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    lease.close()
+                    continue
                 name, cmd, count = pending.pop(index)
                 folder = root / name
                 folder.mkdir(exist_ok=True)
@@ -108,8 +120,8 @@ def main():
                            OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1")
                 with (folder / "run.log").open("w") as out:
                     proc = subprocess.Popen(["bash", str(HERE / "run.sh"), *cmd, "--icem-profile", args.profile], env=env,
-                                            stdout=out, stderr=subprocess.STDOUT)
-                active[gpu] = (proc, name, count)
+                                            stdout=out, stderr=subprocess.STDOUT, pass_fds=(lease.fileno(),))
+                active[gpu] = (proc, name, count, lease)
                 print(time.ctime(), gpu, name, proc.pid, "queued", len(pending), flush=True)
         if active or pending:
             time.sleep(15)

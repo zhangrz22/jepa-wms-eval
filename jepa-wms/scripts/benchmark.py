@@ -125,7 +125,7 @@ def main():
     parser.add_argument("--variant", help="run one released task variant")
     parser.add_argument("--gpus", type=int, default=1)
     parser.add_argument("--planner", choices=["cem", "icem"], default="cem")
-    parser.add_argument("--icem-profile", choices=["original", "fast", "balanced"], default="original")
+    parser.add_argument("--icem-profile", choices=["original", "fast", "balanced", "initial150"], default="original")
     args = parser.parse_args()
     if args.icem_profile != "original" and args.planner != "icem":
         parser.error("--icem-profile requires --planner icem")
