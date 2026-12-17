@@ -129,7 +129,10 @@ def main():
     parser.add_argument("--no-hand-guidance", action="store_true")
     parser.add_argument("--mw-profile", choices=["warm100", "cold70", "warm70", "warm50"])
     parser.add_argument("--mw-dev12", action="store_true")
+    parser.add_argument("--pusht-profile", choices=["std80", "std120", "elite8"])
     args = parser.parse_args()
+    if args.pusht_profile and (args.dataset, args.model, args.planner, args.gpus) != ("pusht", "jepa-wm", "liumq3090", 1):
+        parser.error("--pusht-profile requires single-GPU pusht jepa-wm --planner liumq3090")
     if (args.mw_profile or args.mw_dev12) and (not args.no_hand_guidance or args.smoke or args.gpus != 1):
         parser.error("MetaWorld profiles require single-GPU no-guidance evaluation")
     if args.no_hand_guidance and (args.planner != "liumq3090" or args.dataset != "metaworld"):
@@ -159,6 +162,10 @@ def main():
             cfg["liumq"] = json.loads((BASE / "experiments/configs" / f"{preset_name}.json").read_text())
             # Leave fp32_objective unchanged: it also controls Adam incumbent selection.
             cfg["liumq"].update(dtype="fp32", fp8_cem=False, restart_fp8_cem=False)
+            if args.pusht_profile == "elite8":
+                cfg["liumq"]["cem_elites"] = 8
+            elif args.pusht_profile:
+                cfg["planner"]["var_scale"] = int(args.pusht_profile[3:]) / 100
             if args.no_hand_guidance:
                 cfg["liumq"].update(damp_reach=False, goal_feedback=False)
                 if args.mw_profile:

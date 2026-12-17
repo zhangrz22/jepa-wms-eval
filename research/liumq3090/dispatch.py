@@ -18,6 +18,12 @@ MODELS = ["jepa-wm", "dino-wm"]
 
 
 def jobs():
+    if os.getenv("SPAR_PUSHT_SWEEP") == "1":
+        if NO_GUIDE or os.getenv("MW_PROFILE"):
+            raise ValueError("Use the Push-T sweep in isolation")
+        for arm in ("std80", "std120", "elite8"):
+            yield arm, ["pusht", "jepa-wm", "--planner", "liumq3090", "--pusht-profile", arm], 96
+        return
     profile = os.getenv("MW_PROFILE")
     if profile:
         assert NO_GUIDE
