@@ -27,13 +27,16 @@ def jobs():
         return
     if method not in ("original-cem", "optcem", "optcem-spectral", "mppi", "gradcem"):
         raise ValueError("Unknown OPTCEM_METHOD")
+    timing = method == "original-cem" and os.getenv("CEM_TIMING_FOUR") == "1"
     for task in TASKS:
         for model in MODELS:
             dataset = "metaworld" if task.startswith("reach") else task
             args = [dataset, model, "--planner", method]
             if dataset == "metaworld":
                 args += ["--variant", task]
-            yield f"{method}_{task}_{model}", args, 48 if dataset == "metaworld" else 96
+            if timing:
+                args.append("--timing-four")
+            yield f"{method}_{task}_{model}", args, 4 if timing else (48 if dataset == "metaworld" else 96)
 
 
 def rows(folder):
@@ -49,6 +52,9 @@ def main():
     parser.add_argument("root", type=Path)
     args = parser.parse_args()
     root = args.root.resolve()
+    if os.getenv("CEM_TIMING_FOUR") == "1":
+        if root.name != "timing-four-v1" or os.getenv("OPTCEM_METHOD") != "original-cem":
+            raise ValueError("Use a separate original-cem/timing-four-v1 directory")
     root.mkdir(exist_ok=True, parents=True)
     lock = (root / "lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -78,14 +84,14 @@ def main():
         print(time.ctime(), "Polling for idle GPUs", flush=True)
 
     while pending or active:
-        for gpu, (process, name, count) in list(active.items()):
+        for gpu, (process, name, count, lease) in list(active.items()):
             if process.poll() is None:
                 continue
             folder = root / name
             data = rows(folder)
             episodes = [r["episode"] for r in data if "episode" in r]
             ok = process.returncode == 0 and sorted(episodes) == list(range(count))
-            ok = ok and sum("plan_s" in r for r in data) == count * (7 if count == 48 else 1)
+            ok = ok and sum("plan_s" in r for r in data) == count * (7 if "_reach" in name else 1)
             (folder / ("done" if ok else "failed")).write_text(str(process.returncode))
             if not ok:
                 if name not in retries:
@@ -95,6 +101,7 @@ def main():
                 else:
                     failed.append(name)
             print(time.ctime(), gpu, name, "done" if ok else "failed", flush=True)
+            lease.close()
             del active[gpu]
             publish()
         if pending:
@@ -117,16 +124,27 @@ def main():
                               if job[1][0] != "pointmaze" or gpu < 8), None)
                 if index is None:
                     continue
+                # Reserve before spawning, including the interval before CUDA initialization.
+                lease_dir = Path.home() / ".cache" / "jepa-wms-gpu-locks"
+                lease_dir.mkdir(parents=True, exist_ok=True)
+                lease = (lease_dir / card["uuid"]).open("a")
+                try:
+                    fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    lease.close()
+                    continue
                 name, cmd, count = pending.pop(index)
                 folder = root / name
                 folder.mkdir(exist_ok=True)
                 (folder / "failed").unlink(missing_ok=True)
                 env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu), JEPAWM_LOGS=str(folder),
                            OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1")
+                if cmd[0] == "metaworld":
+                    env["MUJOCO_EGL_DEVICE_ID"] = str(gpu)
                 with (folder / "run.log").open("w") as out:
                     proc = subprocess.Popen(["bash", str(HERE / "benchmark.sh"), *cmd], env=env,
-                                            stdout=out, stderr=subprocess.STDOUT)
-                active[gpu] = (proc, name, count)
+                                            stdout=out, stderr=subprocess.STDOUT, pass_fds=(lease.fileno(),))
+                active[gpu] = (proc, name, count, lease)
                 print(time.ctime(), gpu, name, proc.pid, "queued", len(pending), flush=True)
         if active or pending:
             time.sleep(15)

@@ -8,10 +8,14 @@ from dispatch import rows, TASKS, MODELS
 
 
 def report(root):
+    timing = root.name == "timing-four-v1"
     lines = ["# Original CEM · FP32 · RTX 3090", "",
              "CUDA-synchronized agent.act in seconds. Episode means are excluded.", "",
              "| Task | Model | Success | Calls | P50 | P95 |",
              "|---|---|---:|---:|---:|---:|"]
+    if timing:
+        lines[2] += " Four episodes per setting. P95 is descriptive only."
+        lines[4] = lines[4].replace("Success", "Episodes")
     for task in TASKS:
         for model in MODELS:
             folder = root / f"original-cem_{task}_{model}"
@@ -19,6 +23,8 @@ def report(root):
                 lines.append(f"| {task} | {model} | pending | — | — | — |")
                 continue
             n, calls = (48, 7) if task.startswith("reach") else (96, 1)
+            if timing:
+                n = 4
             times, wins, episodes = [], 0, 0
             warmed = set()
             for row in rows(folder):
@@ -38,7 +44,8 @@ def report(root):
                     wins += int(row["success"])
             assert episodes == n and len(times) == n*calls
             tail = quantiles(times, n=100, method="inclusive")[94]
-            lines.append(f"| {task} | {model} | {wins}/{n} | {len(times)} | {median(times):.2f} | {tail:.2f} |")
+            result = str(n) if timing else f"{wins}/{n}"
+            lines.append(f"| {task} | {model} | {result} | {len(times)} | {median(times):.2f} | {tail:.2f} |")
     return "\n".join(lines) + "\n"
 
 

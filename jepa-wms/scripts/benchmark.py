@@ -134,7 +134,10 @@ def main():
     parser.add_argument("--variant", help="run one released task variant")
     parser.add_argument("--gpus", type=int, default=1)
     parser.add_argument("--planner", choices=["cem", "original-cem", "optcem", "optcem-spectral", "mppi", "gradcem", "fixed-hybrid", "spectral-short"], default="cem")
+    parser.add_argument("--timing-four", action="store_true")
     args = parser.parse_args()
+    if args.timing_four and (args.planner != "original-cem" or args.smoke or args.gpus != 1):
+        parser.error("Timing requires one GPU and full-budget original-cem")
     if args.gpus < 1:
         parser.error("--gpus must be positive")
     if args.smoke and args.gpus != 1:
@@ -159,6 +162,8 @@ def main():
                 configure(cfg, args.planner, args.model)
             if args.planner == "original-cem":
                 cfg["optcem"]["arm"] = "original-cem"
+                if args.timing_four:
+                    cfg["meta"]["eval_episodes"] = 4
             if args.planner == "gradcem":
                 cfg["optcem"]["gradcem"] = {"chunk": 10, "lr": 0.1}
                 cfg["planner"].update(num_samples=100, num_elites=20, iterations=10)

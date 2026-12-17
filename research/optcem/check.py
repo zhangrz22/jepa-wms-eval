@@ -21,7 +21,7 @@ for name, args, count in jobs():
     cfg = benchmark.config_for(dataset, model)
     benchmark.check_requirements(dataset, cfg)
     preset = ENV_PRESETS["maze" if dataset == "pointmaze" else dataset]
-    variants = [v for v in preset["variants"] if "--variant" not in args or v[0] == args[-1]]
+    variants = [v for v in preset["variants"] if "--variant" not in args or v[0] == args[args.index("--variant") + 1]]
     assert len(variants) == 1
     preset["apply_variant"](cfg, variants[0])
     custom = cfg["model_kwargs"]["data"]["custom"]

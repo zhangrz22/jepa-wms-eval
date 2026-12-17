@@ -15,7 +15,7 @@ for lines in s.split('\n\n'):
         t = [[c.strip() for c in line.split('|')[1:-1]] for line in lines.splitlines()]
         assert len(set(map(len,t))) == 1, t
         tables.append(t[2:])
-assert list(map(len,tables)) == [8,6,4,8,6,10,6]
+assert list(map(len,tables)) == [8,6,4,8,7,10,6]
 audit = Path(sys.argv[1]).read_text().splitlines()
 raw = [l.split('|')[2:-1] for l in audit if l.startswith('|')]
 assert len(raw) == 10
@@ -27,7 +27,7 @@ for i,line in enumerate(raw):
             for table,value in [(tables[0],win),(tables[3],tail)]:
                 assert next(r for r in table if r[0] == name)[i+1] == value, (i,name,value)
         else:
-            assert next(r for r in tables[4] if r[0].split()[0] == name)[i-5] == c.strip()
+            assert next(r for r in tables[4] if r[0] == name)[i-5] == c.strip()
 diagnostics = [l.split('GiB ')[1].split() for l in audit if 'liumq3090 R,' in l]
 assert len(diagnostics) == 6
 for row,vals in zip(tables[1],diagnostics):
@@ -48,9 +48,9 @@ for section in supplement.split("\n## ")[1:]:
             target = 48 if task.startswith("Reach") else 96
             assert 0 <= wins <= n <= target and (n == target) == (status == "完成")
             assert rate == f"{wins/n:.2%}"
-            if method != "Original CEM":
-                assert int(calls) == n * (7 if target == 48 else 1)
-            entries[method][task] = count + " · " + (avg if method == "Original CEM" else latency)
+            timed = 4 if method == "Original CEM" else n
+            assert int(calls) == timed * (7 if target == 48 else 1)
+            entries[method][task] = count + " · " + latency
         else:
             entries[method][task] = "—"
     assert len(entries[method]) == 10

@@ -141,3 +141,7 @@ root=/data3/zhangrongzhou/world-model/original-cem/fp32-v1
 OPTCEM_METHOD=original-cem python research/optcem/status.py "$root"
 python research/optcem/native_report.py "$root"
 ```
+
+### Four-episode timing supplement
+
+Run `bash research/optcem/timing_four.sh` to schedule ten four-episode measurements on idle GPUs 6–9. The jobs retain the full search budget and use a separate timing-four-v1 directory. The [snapshot generator](snapshot.py) reads this timing run and the independent no-guidance evaluation in addition to the earlier baseline runs. Do not replace historical success counts with timing sample outcomes.

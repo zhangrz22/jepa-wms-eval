@@ -370,3 +370,13 @@ DINO-WM 三组 iCEM balanced 均更快，JEPA-WM 三组 Ours 均更快。MPPI �
 | wall | jepa-wm | 63 · 5.05 | 78 · 7.10 | 84 · 5.74 |
 
 成功率依次为 397/576（68.92%）、483/576（83.85%）、489/576（84.90%）。Ours 相对 Fixed-Hybrid 多成功 6 局，六组 P50 比值（Ours / Fixed-Hybrid）的几何平均为 1.090。固定切换与自适应切换的预算不完全相同，未观察到自适应切换的整体延迟优势。Fixed-Hybrid 相对 Spectral-Short 同时增加精修、邻域检查和重启，不能单独归因于 Adam。
+
+## 2026-12-17 · 闭环去除手部引导与原始 CEM 计时
+
+[闭环主表](BASELINE_SNAPSHOT.md#闭环任务) · [原始 CEM 计时](BASELINE_SNAPSHOT.md#原始-cem-计时) · [补充结果](BASELINE_SUPPLEMENT.md)
+
+四组闭环均从头独立运行。剔除早期共享卡中断记录。无引导的 1,344 次规划全部标为 guide=false，手部引导版为 guide=true。两版均保留闭环重规划，每局 7 次。按 Reach DINO、Reach JEPA、Reach-Wall DINO、Reach-Wall JEPA 排列，关闭引导后成功数为 12、22、17、6，开启时为 43、41、40、31，每组 48 局。关闭后相对 CEM-Opt 少 3 局，成功率低 1.56 个百分点，四组 P50 加速比几何平均为 4.51×。开启引导额外成功 98 局，不能将此收益归因于规划搜索。
+
+原始 CEM 独立计时使用完整搜索预算，每组仅前 4 局，共 40 局、136 次调用。保留原始预测器及均值诊断，按 CUDA 同步的 agent.act 计时，排除仿真、目标编码和预热。成功率沿用历史完整评测，计时样本不用于更新成功率。仅使用 timing-four-v1，排除中断的 fp32-v1 记录。
+
+数据盘 world-model 下的目录为 liumq3090/fp32-no-guide-v1、liumq3090/fp32-v1 和 original-cem/timing-four-v1。闭环实现位于 research/liumq-3090 分支，计时与汇总位于 research/optimized-cem 分支。

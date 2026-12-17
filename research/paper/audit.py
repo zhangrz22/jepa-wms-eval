@@ -22,7 +22,7 @@ for closed in [False, True]:
             line, w, t = [], [], []
             for k, m in enumerate(methods[:6 if closed else 8]):
                 records = rows(base / (m if k < 6 else "ablation") /
-                               ("balanced-v1" if k == 2 else "fp32-v1") / f"{m}_{task}_{model}")
+                               ("balanced-v1" if k == 2 else "fp32-no-guide-v1" if closed and k == 5 else "fp32-v1") / f"{m}_{task}_{model}")
                 eps = [r for r in records if "episode" in r]
                 calls = [r for r in records if "plan_s" in r]
                 assert [e["episode"] for e in eps] == list(range(n))

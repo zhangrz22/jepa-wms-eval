@@ -150,7 +150,7 @@ Each attempt also requires ten batched backward passes. For example, switching a
 
 **Open-loop evaluation.** We execute all six planned action blocks on Push-T, PointMaze, and Wall. Full-budget CEM and its correlated-proposal counterpart use $N=300$, $K=10$, and 30 rounds. The hybrid uses $(N,K)=(300,10)$ for DINO-WM and $(150,5)$ for JEPA-WM. The elite fraction is the same. The JEPA-WM comparison therefore includes a reduction in population size in addition to the change in optimization strategy. We interpret the measured speedups as properties of the complete planner.
 
-**Feedback-based evaluation.** We report MetaWorld Reach and Reach-Wall separately. These tasks use seven planning calls per episode and a 15-round full-budget reference. The hybrid uses $(150,5)$ for both models and disables retries. Near the target, the controller also adjusts the planned Cartesian commands using the observed hand position and goal coordinates. Let $e$ denote the current goal displacement, $d_0$ the initial distance, and $g=\min(1,2\|e\|_2/d_0)$ for $d_0>0$. When $g<1$, the controller replaces the physical translation command $u$ by $g\,\mathrm{clip}(u,-1,1)+(1-g)2e/d_0$. It leaves the gripper command unchanged. Results in this setting reflect the combined controller and planner.
+**Feedback-based evaluation.** We report MetaWorld Reach and Reach-Wall separately. These tasks use seven planning calls per episode and a 15-round full-budget reference. The hybrid uses $(150,5)$ for both models and disables retries. Our main comparison uses the planner output directly. In a separate feedback ablation near the target, the controller adjusts the planned Cartesian commands using the observed hand position and goal coordinates. Let $e$ denote the current goal displacement, $d_0$ the initial distance, and $g=\min(1,2\|e\|_2/d_0)$ for $d_0>0$. When $g<1$, the controller replaces the physical translation command $u$ by $g\,\mathrm{clip}(u,-1,1)+(1-g)2e/d_0$. It leaves the gripper command unchanged. Only the Hybrid + feedback row includes this correction.
 
 **Timing.** We use one RTX 3090 per run, FP32 computation, and disabled TF32. The optimized CEM controls and the hybrid use the same accelerated predictor implementation and retain only the terminal prediction required for scoring. We warm up the predictor before measurement and synchronize CUDA before and after each planning call. The timed interval includes encoding the current observation, search, any refinement and retry, and action transfer to the host. Goal encoding and simulator execution lie outside the interval. We report median and 95th-percentile latency per planning call and success per episode. We compute speedup as the ratio of the reference median to the method median.
 
@@ -326,9 +326,10 @@ With the 14-round cap and one retry, the open-loop upper bound is $19N+192$ scor
 | iCEM | 19 · 12.31/12.36 | 20 · 14.55/14.60 | 13 · 12.20/12.31 | 12 · 14.49/14.53 |
 | MPPI | 20 · 43.55/43.87 | 24 · 30.30/30.65 | 13 · 43.95/44.24 | 11 · 31.18/31.27 |
 | GradCEM | 20 · 27.61/27.97 | 19 · 19.07/19.18 | 15 · 25.85/25.96 | 12 · 18.92/19.10 |
+| Hybrid | 12 · 9.69/9.84 | 22 · 6.84/6.86 | 17 · 9.68/11.12 | 6 · 6.70/7.69 |
 | Hybrid + feedback | 43 · 9.69/9.75 | 41 · 6.70/6.74 | 40 · 9.96/10.04 | 31 · 6.72/7.72 |
 
-The combined controller reaches 155/192 compared with 60/192 for CEM-Opt, with a 4.50-fold geometric mean reduction in median time per call. The additional feedback supplies a direct state-space direction near the goal. A controller-only baseline and matched feedback for every planner would be required to attribute the difference to search. We exclude these 192 episodes per method from every open-loop aggregate.
+Without hand guidance, Hybrid succeeds in 57/192 episodes (29.69%) versus 60/192 (31.25%) for CEM-Opt, with a 4.51-fold geometric mean speedup in median planning time. This three-episode difference does not establish equivalence. Adding the Cartesian correction raises success to 155/192 (80.73%), a gain of 98 episodes at similar latency. The large success gain therefore depends on the extra control signal. We exclude both MetaWorld variants from open-loop aggregates.
 
 ## Appendix C. Reproducibility
 
@@ -338,20 +339,20 @@ The [replay instrument](../research/paper/trace.py) records all eleven refinemen
 
 ## Appendix D. Additional baselines
 
-**Table D1. Historical results with separate timing definitions.** Each cell gives successes over episodes followed by seconds. Original CEM reports **mean episode time** including simulator overhead. The other columns report **P50/P95 per planning call**. The original CEM archive contains no comparable planning percentiles. We exclude these episode means from all latency rankings and speedup calculations. A separate four-episode Push-T [timing pilot](../research/optcem/PILOT.md) measured synchronized native planning P50/P95 of 150.77/150.81 s for DINO-WM and 131.37/131.52 s for JEPA-WM. These development measurements do not cover the 96-episode protocol. D and J denote DINO-WM and JEPA-WM.
+**Table D1. Additional baselines.** Each cell gives successes over episodes and per-call P50/P95 in seconds. Original CEM success comes from the historical full evaluation. We measured its latency separately over the first four episodes per setting with the full search budget and the synchronized timer in Section 4.1. This yields four calls per open-loop setting and 28 per feedback setting. The small samples make P95 descriptive only. Historical episode means remain in the [supplement](BASELINE_SUPPLEMENT.md). D and J denote DINO-WM and JEPA-WM.
 
 | Setting | Original CEM | COSTGRAD | DemoProp-Restrict |
 |---|---:|---:|---:|
-| Push-T D | 62/96 · 153.43 | 0/96 · 57.91/58.14 | 68/96 · 1.66/1.68 |
-| Push-T J | 62/96 · 131.97 | 55/96 · 54.35/54.47 | 70/96 · 1.45/1.46 |
-| PointMaze D | 77/96 · 115.47 | 78/96 · 47.62/47.81 | 63/96 · 1.26/1.28 |
-| PointMaze J | 83/96 · 131.94 | 73/96 · 53.96/54.12 | 62/96 · 1.44/1.45 |
-| Wall D | 61/96 · 144.13 | 37/96 · 56.15/56.35 | 62/96 · 1.58/1.58 |
-| Wall J | 72/96 · 132.04 | 46/96 · 54.18/54.30 | 67/96 · 1.45/1.46 |
-| Reach D | 17/48 · 336.41 | 27/48 · 22.71/22.94 | 20/48 · 1.23/1.23 |
-| Reach J | 19/48 · 402.88 | 14/48 · 27.06/27.20 | 21/48 · 1.48/1.51 |
-| Reach-Wall D | 19/48 · 339.07 | 17/48 · 22.94/23.05 | 18/48 · 1.20/1.20 |
-| Reach-Wall J | 6/48 · 401.93 | 0/48 · 27.21/27.33 | 15/48 · 1.45/1.45 |
+| Push-T D | 62/96 · 149.98/150.15 | 0/96 · 57.91/58.14 | 68/96 · 1.66/1.68 |
+| Push-T J | 62/96 · 131.49/132.25 | 55/96 · 54.35/54.47 | 70/96 · 1.45/1.46 |
+| PointMaze D | 77/96 · 115.11/115.32 | 78/96 · 47.62/47.81 | 63/96 · 1.26/1.28 |
+| PointMaze J | 83/96 · 131.23/131.40 | 73/96 · 53.96/54.12 | 62/96 · 1.44/1.45 |
+| Wall D | 61/96 · 143.56/143.64 | 37/96 · 56.15/56.35 | 62/96 · 1.58/1.58 |
+| Wall J | 72/96 · 131.53/131.56 | 46/96 · 54.18/54.30 | 67/96 · 1.45/1.46 |
+| Reach D | 17/48 · 55.73/55.90 | 27/48 · 22.71/22.94 | 20/48 · 1.23/1.23 |
+| Reach J | 19/48 · 65.74/66.21 | 14/48 · 27.06/27.20 | 21/48 · 1.48/1.51 |
+| Reach-Wall D | 19/48 · 55.23/55.79 | 17/48 · 22.94/23.05 | 18/48 · 1.20/1.20 |
+| Reach-Wall J | 6/48 · 65.61/65.82 | 0/48 · 27.21/27.33 | 15/48 · 1.45/1.45 |
 
 Original CEM uses the released planning budget. Push-T D uses an eight-rank episode manifest, so differences from the single-rank runs need not be paired. The local COSTGRAD reproduction retains 128 of 256 positions. Both zero-success runs completed their full schedules. Their cause remains unresolved, limiting conclusions about the original method.
 
