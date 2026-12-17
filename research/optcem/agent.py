@@ -76,6 +76,12 @@ class LocalAgent(GC_Agent):
         self.warmed = set()
 
     def set_goal(self, goal_state):
+        import os
+        self.hand_feedback = os.getenv("JEPA_REACH_GUIDE") == "1"
+        if self.hand_feedback:
+            assert self.cfg.task_specification.task == "mw-reach-wall"
+            self.hand_target = goal_state["proprio"]
+            self.initial_distance = None
         if self.arm == "fixed-hybrid":
             self.planner.reset_episode_state()
         super().set_goal(goal_state)
@@ -152,6 +158,14 @@ class LocalAgent(GC_Agent):
         torch.cuda.reset_peak_memory_stats()
         start = perf_counter()
         action = super().act(obs, steps_left=steps_left)
+        feedback = {}
+        if self.hand_feedback:
+            action, distance, gain = damp_reach_actions(
+                action, obs["proprio"], self.hand_target, self.initial_distance, self.preprocessor, goal_feedback=True
+            )
+            if self.initial_distance is None:
+                self.initial_distance = distance
+            feedback = dict(guide=True, gain=gain, distance=distance)
         torch.cuda.synchronize()
         seconds = perf_counter() - start
         if action.dtype != torch.float32 or not torch.isfinite(action).all():
@@ -171,5 +185,26 @@ class LocalAgent(GC_Agent):
             trace = self.planner.grad_trace
             details = dict(first_cost=float(trace[0, 0]), last_pre_update_cost=float(trace[-1, 0]),
                            backward_batches=len(trace)*(self.planner.num_samples//self.gradcem.chunk))
-        self.record(plan_s=seconds, peak_bytes=torch.cuda.max_memory_allocated(), horizon=h, **details)
+        self.record(**feedback, plan_s=seconds, peak_bytes=torch.cuda.max_memory_allocated(), horizon=h, **details)
         return action
+
+
+# Same feedback as experiments/paired_eval_mw.py in research/liumq-3090.
+def damp_reach_actions(action, proprio, goal, initial_distance, preprocessor, *, goal_feedback=False):
+    """Blend planned XYZ commands with zero or a proportional correction near a hand goal."""
+    error = goal[-1, :3] - proprio[-1, :3]
+    distance = float(error.norm())
+    if initial_distance is None:
+        initial_distance = distance
+    gain = min(1., 2 * distance / initial_distance) if initial_distance else float(distance > 0)
+    if gain < 1:
+        physical = preprocessor.denormalize_actions(action.reshape(-1, 4))
+        physical[:, :3] = physical[:, :3].clamp(-1, 1) * gain
+        if goal_feedback and initial_distance:
+            # The correction norm equals gain inside the damping region.
+            # No simulator state, success threshold or action scale is required.
+            physical[:, :3] += (1 - gain) * (2 * error / initial_distance)
+        out = preprocessor.normalize_actions(physical)
+        out[:, 3] = action.reshape(-1, 4)[:, 3]
+        action = out.reshape_as(action)
+    return action, distance, gain

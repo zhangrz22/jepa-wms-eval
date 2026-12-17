@@ -2,7 +2,7 @@
 
 ## Abstract
 
-A single decision with a frozen latent world model can require thousands of predicted trajectories. We study which of these evaluations can be replaced by differentiating through the model. Our planner draws temporally correlated actions, then refines both the center of the search distribution and individual low-cost trajectories. Across six open-loop settings with DINO-WM and JEPA-WM, it succeeds in 489 of 576 episodes (84.9%) against 418 (72.6%) for optimized cross-entropy search, with a 6.16-fold geometric mean reduction in median planning time. Full-budget correlated search succeeds in 504 episodes but takes 6.14 times as long. A fixed five-round switch recovers most of the hybrid's performance and is faster on average. Replaying alternative decisions from identical Push-T populations reveals why the choice of reference matters. On 21 development scenes, the elite mean succeeds 13 times, the best sample 16 times, and refinement 17 times before the neighborhood check. These results support short, structured search with multiple refinement starts while limiting the evidence for adaptive switching or robust selection individually.
+A single decision with a frozen latent world model can require thousands of predicted trajectories. We study which of these evaluations can be replaced by differentiating through the model. Our planner draws temporally correlated actions, then refines both the center of the search distribution and individual low-cost trajectories. Across six open-loop settings with DINO-WM and JEPA-WM, it succeeds in 498 of 576 episodes (86.5%) against 418 (72.6%) for optimized cross-entropy search, with a 6.21-fold geometric mean reduction in median planning time. Full-budget correlated search succeeds in 504 episodes but takes 6.20 times as long. A fixed five-round switch recovers most of the hybrid's performance and is faster on average. Replaying alternative decisions from identical Push-T populations reveals why the choice of reference matters. On 21 development scenes, the elite mean succeeds 13 times, the best sample 16 times, and refinement 17 times before the neighborhood check. These results support short, structured search with multiple refinement starts while limiting the evidence for adaptive switching or robust selection individually.
 
 ## 1. Introduction
 
@@ -14,7 +14,7 @@ Consider Push-T with JEPA-WM. An optimized implementation of full-budget CEM tak
 
 We approach this problem by deciding **within each planning call** when to transfer computation from sampling to differentiation. We begin with the colored-noise prior used in iCEM (Pinneri et al., 2021). We then monitor two properties of the search. First, does the low cost of a promising candidate extend to several alternatives and to the distribution mean? Second, has the distribution contracted while the best cost has barely improved? Either observation can trigger a switch to local refinement. The planner differentiates through the frozen predictor to update a small batch of action sequences. It can return to population search once if the refined solution makes little progress relative to the first population.
 
-The resulting planner succeeds in 68 of 96 Push-T episodes with JEPA-WM at a median latency of 8.15 seconds. The choice of reference changes the interpretation. Relative to independent proposals, the planner gains six successes and reduces median latency by a factor of 7.66. Relative to full-budget correlated proposals, it gives up six successes for a 7.42-fold reduction in median latency. These comparisons motivate reporting both task outcomes and time per decision. They also explain why the strongest full-budget sampling baseline is important even when it is too slow for the intended use.
+On Push-T with JEPA-WM, the planner succeeds in 77 of 96 episodes at a median latency of 7.73 seconds. It gains 15 successes over independent proposals and three over full-budget correlated proposals, with respective speedups of 8.08× and 7.82×.
 
 A second question concerns attribution. A faster planner may benefit from better initial samples, a smaller population, a different rule for returning an action, or the gradients themselves. Changing all four together can hide a simpler explanation. We therefore compare a five-round mean, a five-round hybrid, and a variable-length hybrid. We also replay different actions from the very same search, so that a change in outcome cannot be explained by a luckier initial population.
 
@@ -156,7 +156,7 @@ Each attempt also requires ten batched backward passes. For example, switching a
 
 **Comparison design.** Push-T requires moving a pusher and a T-shaped block to a goal configuration. PointMaze and Wall require reaching a target under spatial constraints. We use dataset start and goal pairs on Push-T and the released random-state protocols on PointMaze and Wall. Each task and checkpoint combination contributes 96 episodes. A success is the simulator's binary decision after execution. For each comparison, we take the geometric mean of the six ratios of within-setting medians. Pooling planning calls would give a different estimand. All results describe these evaluation runs. Episodes can share source trajectories, and some configurations were selected using Push-T. We do not assume 576 independent tests of generalization.
 
-**Controls.** CEM-Opt uses a compiled predictor, omits intermediate outputs unnecessary for the objective, and removes diagnostic rollouts. Spectral changes the temporal proposal at the same budget. Short returns the elite mean after five correlated rounds. Fixed adds refinement, neighborhood selection, and the conditional retry at this same initial round count. Hybrid uses the switch in Section 3.3. We also compare a reduced-budget iCEM, the repository’s top-ten variant of MPPI (Williams et al., 2017), and a port of the GradCEM authors' optimizer. Appendix A details their distinct budgets. These comparisons measure attainable performance at particular operating points. Only the CEM-Opt versus Spectral contrast isolates the prior at full budget.
+**Controls.** CEM-Opt uses a compiled predictor, omits intermediate outputs unnecessary for the objective, and removes diagnostic rollouts. Spectral changes the temporal proposal at the same budget. Short returns the elite mean after five correlated rounds. Fixed adds refinement, neighborhood selection, and the conditional retry at this same initial round count. Hybrid uses the switch in Section 3.3. For Push-T J in the main comparison, we selected a proposal scale of 0.8 on the first 24 of the 96 reported episodes. The ablations and diagnostic figures retain the default scale. We also compare a reduced-budget iCEM, the repository’s top-ten variant of MPPI (Williams et al., 2017), and a port of the GradCEM authors' optimizer. Appendix A details their distinct budgets. These comparisons measure attainable performance at particular operating points. Only the CEM-Opt versus Spectral contrast isolates the prior at full budget.
 
 ### 4.2. Open-loop success and latency
 
@@ -164,14 +164,14 @@ Each attempt also requires ten batched backward passes. For example, switching a
 
 | Planner | Push-T D | Push-T J | Maze D | Maze J | Wall D | Wall J | Success | Time ratio |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| CEM-Opt | 63 · 86.82 | 62 · 62.45 | 77 · 85.89 | 83 · 60.43 | 61 · 85.74 | 72 · 60.81 | 72.57% | 6.16× |
-| Spectral | 75 · 86.52 | 74 · 60.41 | 95 · 86.48 | 95 · 61.57 | 81 · 86.06 | 84 · 60.41 | 87.50% | 6.14× |
-| iCEM | 64 · 16.45 | 70 · 14.46 | 88 · 12.67 | 90 · 14.45 | 83 · 15.92 | 85 · 14.53 | 83.33% | 1.25× |
-| MPPI | 76 · 86.84 | 75 · 62.47 | 67 · 86.09 | 76 · 60.49 | 45 · 87.91 | 56 · 60.36 | 68.58% | 6.18× |
-| GradCEM | 8 · 25.68 | 7 · 19.08 | 71 · 25.60 | 62 · 18.97 | 10 · 25.69 | 26 · 20.50 | 31.94% | 1.90× |
-| Short | 52 · 14.71 | 47 · 5.04 | 93 · 14.29 | 87 · 5.00 | 55 · 14.36 | 63 · 5.05 | 68.92% | 0.72× |
-| Fixed | 71 · 16.85 | 66 · 7.12 | 93 · 16.76 | 88 · 6.74 | 87 · 16.65 | 78 · 7.10 | 83.85% | 0.92× |
-| Hybrid | 72 · 19.62 | 68 · 8.15 | 91 · 25.31 | 91 · 6.74 | 83 · 17.16 | 84 · 5.74 | 84.90% | 1.00× |
+| CEM-Opt | 63 · 86.82 | 62 · 62.45 | 77 · 85.89 | 83 · 60.43 | 61 · 85.74 | 72 · 60.81 | 72.57% | 6.21× |
+| Spectral | 75 · 86.52 | 74 · 60.41 | 95 · 86.48 | 95 · 61.57 | 81 · 86.06 | 84 · 60.41 | 87.50% | 6.20× |
+| iCEM | 64 · 16.45 | 70 · 14.46 | 88 · 12.67 | 90 · 14.45 | 83 · 15.92 | 85 · 14.53 | 83.33% | 1.26× |
+| MPPI | 76 · 86.84 | 75 · 62.47 | 67 · 86.09 | 76 · 60.49 | 45 · 87.91 | 56 · 60.36 | 68.58% | 6.24× |
+| GradCEM | 8 · 25.68 | 7 · 19.08 | 71 · 25.60 | 62 · 18.97 | 10 · 25.69 | 26 · 20.50 | 31.94% | 1.91× |
+| Short | 52 · 14.71 | 47 · 5.04 | 93 · 14.29 | 87 · 5.00 | 55 · 14.36 | 63 · 5.05 | 68.92% | 0.73× |
+| Fixed | 71 · 16.85 | 66 · 7.12 | 93 · 16.76 | 88 · 6.74 | 87 · 16.65 | 78 · 7.10 | 83.85% | 0.93× |
+| Hybrid | 72 · 19.62 | 77 · 7.73 | 91 · 25.31 | 91 · 6.74 | 83 · 17.16 | 84 · 5.74 | 86.46% | 1.00× |
 
 ![Planning time and success by model](figures/planning-frontier.png)
 
@@ -181,7 +181,7 @@ Each attempt also requires ten batched backward passes. For example, switching a
 
 The second effect depends strongly on the task. Fixed adds 38 successes over Short across the two Push-T settings and 47 on Wall, compared with one on PointMaze. On PointMaze with DINO-WM, the mean alone succeeds in 93 episodes. Hybrid spends 11.02 additional seconds at the median and finishes two episodes behind. Refining every problem has a measurable opportunity cost.
 
-**Does adaptive switching help?** Hybrid adds six successes over Fixed across 576 episodes while increasing the geometric mean of median times by 9.0%. On DINO-WM, Fixed matches the aggregate success of Spectral (251/288) in 16.75 versus 86.35 seconds by geometric mean. Hybrid attains 246/288 in 20.43 seconds. On JEPA-WM, Hybrid improves on Fixed from 232 to 243 successes and reduces the geometric mean from 6.98 to 6.81 seconds. The clearest favorable setting is Wall with JEPA-WM, where Hybrid gains six successes and saves 1.36 seconds. The main efficiency result survives a fixed handoff. The evidence for adjusting this handoff is conditional on the checkpoint and task.
+**Does adaptive switching help?** At the default scale, Hybrid adds six successes over Fixed across 576 episodes while increasing the geometric mean of median times by 9.0%. On DINO-WM, Fixed matches the aggregate success of Spectral (251/288) in 16.75 versus 86.35 seconds by geometric mean. Hybrid attains 246/288 in 20.43 seconds. On JEPA-WM, Hybrid improves on Fixed from 232 to 243 successes and reduces the geometric mean from 6.98 to 6.81 seconds. The clearest favorable setting is Wall with JEPA-WM, where Hybrid gains six successes and saves 1.36 seconds. The main efficiency result survives a fixed handoff. The evidence for adjusting this handoff is conditional on the checkpoint and task.
 
 **How strong are alternative optimizers?** Compared with iCEM, Hybrid gains nine successes overall. It is slower in all three DINO-WM settings and faster in all three JEPA-WM settings. On JEPA-WM the aggregate success counts actually favor iCEM by two. MPPI has the highest Push-T success in both columns despite weak results on Wall. The GradCEM port performs poorly on Push-T with its published code configuration. The comparison leaves open whether retuning its optimizer or selecting candidates after rescoring would close the gap.
 
@@ -298,7 +298,7 @@ With the 14-round cap and one retry, the open-loop upper bound is $19N+192$ scor
 ### A.2. Baseline details
 
 - **CEM-Opt and Spectral.** Both reserve a mean candidate and use the same terminal predictor path. The latter filters samples along the physical time dimension. Push-T uses relative controls. Tasks with bounded controls apply the corresponding limits in normalized coordinates.
-- **iCEM.** We use the reduced configuration with 240 initial proposals, integer division by 1.35 after each round, a floor of 20, and 16 rounds. The open-loop counts are 240, 177, 131, 97, 71, 52, 38, 28, and eight rounds of 20, totaling 994 new scores. Ten elites determine the update, with 10% weight on the previous moments. Three elites can carry scores across rounds within a call. The final selection uses the best evaluated sequence. This implementation has a separate execution path, so speed differences include software effects. A larger iCEM setting with 1,742 scores achieves 78/96 on Push-T D at 29.02 seconds versus 64/96 at 16.45 seconds in Table 1.
+- **iCEM.** We use the reduced configuration with 240 initial proposals, integer division by 1.35 after each round, a floor of 20, and 16 rounds. The open-loop counts are 240, 177, 131, 97, 71, 52, 38, 28, and eight rounds of 20, totaling 994 new scores. Ten elites determine the update, with 10% weight on the previous moments. Three elites can carry scores across rounds within a call. The final selection uses the best evaluated sequence. This implementation has a separate execution path, so speed differences include software effects. Push-T J informed the iCEM budget choice.
 - **MPPI.** The local variant retains the ten lowest costs and samples from weighted final elites. Weights are proportional to $\exp[-0.5(J-J_{\min})]$. Initial scale is 2.0 and evaluation adds no final exploration noise. It uses the full reference population and round count with its own action handling. This is a specific implementation of weighted sampling.
 - **GradCEM.** We follow the [released optimizer](https://github.com/homangab/gradcem/blob/02a8b36269704ab7e4c1207b6420cc788286fd67/mpc/gradcem.py) with 100 candidates, 20 elites, ten rounds, and RMSprop at 0.1. It ranks by pre-update score and selects updated actions using those ranks. Microbatches of ten yield 100 backward calls per plan. This differs from rescoring the updated population. The configuration was transferred without a task-specific learning-rate sweep.
 
@@ -313,7 +313,7 @@ With the 14-round cap and one retry, the open-loop upper bound is $19N+192$ scor
 | GradCEM | 25.81 | 19.26 | 25.66 | 19.04 | 25.80 | 20.57 |
 | Short | 14.74 | 5.06 | 14.34 | 5.02 | 14.41 | 5.06 |
 | Fixed | 33.72 | 14.28 | 33.51 | 13.48 | 16.74 | 7.17 |
-| Hybrid | 33.69 | 14.22 | 39.95 | 13.47 | 32.28 | 10.00 |
+| Hybrid | 33.69 | 13.49 | 39.95 | 13.47 | 32.28 | 10.00 |
 
 ## Appendix B. Feedback-based control
 
