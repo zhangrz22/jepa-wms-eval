@@ -61,7 +61,7 @@ def main():
             break
         time.sleep(15)
     while pending or active:
-        for gpu, (process, name, count) in list(active.items()):
+        for gpu, (process, name, count, lease) in list(active.items()):
             if process.poll() is None:
                 continue
             folder = root / name
@@ -80,6 +80,7 @@ def main():
                 else:
                     failed.append(name)
             print(time.ctime(), gpu, name, "done" if ok else "failed", flush=True)
+            lease.close()
             del active[gpu]
         if pending:
             try:
@@ -99,16 +100,27 @@ def main():
                               if job[1][0] != "pointmaze" or gpu < 8), None)
                 if index is None:
                     continue
+                # Reserve before spawning, including the interval before CUDA initialization.
+                lease_dir = Path.home() / ".cache" / "jepa-wms-gpu-locks"
+                lease_dir.mkdir(parents=True, exist_ok=True)
+                lease = (lease_dir / card["uuid"]).open("a")
+                try:
+                    fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    lease.close()
+                    continue
                 name, cmd, count = pending.pop(index)
                 folder = root / name
                 folder.mkdir(exist_ok=True)
                 (folder / "failed").unlink(missing_ok=True)
                 env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu), JEPAWM_LOGS=str(folder),
                            OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1")
+                if cmd[0] == "metaworld":
+                    env["MUJOCO_EGL_DEVICE_ID"] = str(gpu)
                 with (folder / "run.log").open("w") as out:
                     proc = subprocess.Popen(["bash", str(HERE / "run.sh"), *cmd], env=env,
-                                            stdout=out, stderr=subprocess.STDOUT)
-                active[gpu] = (proc, name, count)
+                                            stdout=out, stderr=subprocess.STDOUT, pass_fds=(lease.fileno(),))
+                active[gpu] = (proc, name, count, lease)
                 print(time.ctime(), gpu, name, proc.pid, "queued", len(pending), flush=True)
         if active or pending:
             time.sleep(15)
