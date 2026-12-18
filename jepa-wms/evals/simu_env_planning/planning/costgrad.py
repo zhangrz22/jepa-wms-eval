@@ -83,7 +83,7 @@ def compressed(wm, ids, window):
 
 
 @torch.no_grad()
-def timed_plan(agent, obs, steps_left):
+def timed_plan(agent, obs, steps_left, raw_obs):
     cfg = agent.cfg.token_eval
     model = agent.model
     if not hasattr(agent, "selection_rng"):
@@ -121,8 +121,17 @@ def timed_plan(agent, obs, steps_left):
             stack.callback(setattr, agent.objective, "target_enc", target)
             stack.enter_context(compressed(model.model, ids, model.ctxt_window))
         actions = agent.plan(z, steps_left=steps_left).cpu()
+    feedback = {}
+    if cfg.get("hand_guidance"):
+        actions, distance, gain = damp_reach_actions(
+            actions, raw_obs["proprio"], agent.hand_target, agent.initial_distance,
+            agent.preprocessor, goal_feedback=True
+        )
+        if agent.initial_distance is None:
+            agent.initial_distance = distance
+        feedback = dict(guide=True, distance=distance, gain=gain)
     torch.cuda.synchronize()
-    record(agent, plan_s=perf_counter() - start, peak_bytes=torch.cuda.max_memory_allocated(),
+    record(agent, **feedback, plan_s=perf_counter() - start, peak_bytes=torch.cuda.max_memory_allocated(),
            method=cfg.method, tokens=cfg.k, anchors=cfg.get("anchors", 0.))
     return actions
 
@@ -183,3 +192,23 @@ def diagnose(agent, z, episode=None):
         else:
             with (Path(agent.cfg.work_dir) / "rank_audit.jsonl").open("a") as stream:
                 print(json.dumps(dict(episode=episode, **metrics), allow_nan=False), file=stream)
+
+
+def damp_reach_actions(action, proprio, goal, initial_distance, preprocessor, *, goal_feedback=False):
+    """Blend planned XYZ commands with zero or a proportional correction near a hand goal."""
+    error = goal[-1, :3] - proprio[-1, :3]
+    distance = float(error.norm())
+    if initial_distance is None:
+        initial_distance = distance
+    gain = min(1., 2 * distance / initial_distance) if initial_distance else float(distance > 0)
+    if gain < 1:
+        physical = preprocessor.denormalize_actions(action.reshape(-1, 4))
+        physical[:, :3] = physical[:, :3].clamp(-1, 1) * gain
+        if goal_feedback and initial_distance:
+            # The correction norm equals gain inside the damping region.
+            # No simulator state, success threshold or action scale is required.
+            physical[:, :3] += (1 - gain) * (2 * error / initial_distance)
+        out = preprocessor.normalize_actions(physical)
+        out[:, 3] = action.reshape(-1, 4)[:, 3]
+        action = out.reshape_as(action)
+    return action, distance, gain

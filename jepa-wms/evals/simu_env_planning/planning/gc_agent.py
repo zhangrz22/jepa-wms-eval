@@ -101,6 +101,9 @@ class GC_Agent:
         - rgb : [T, C, H, W] if not cfg.task_specification.obs_concat_channels with T >= tubelet_size_enc
         """
         assert goal_state is not None, "Goal state must be set first for gc agent."
+        if self.cfg.get("token_eval", {}).get("hand_guidance"):
+            self.hand_target = goal_state["proprio"]
+            self.initial_distance = None
         self.goal_state = goal_state.unsqueeze(0)
         self.goal_state_enc = self.model.encode(self.goal_state, act=False).detach()
         if self.cfg.planner.planning_objective.objective_type == "L2":
@@ -168,13 +171,14 @@ class GC_Agent:
         Returns:
                 torch.Tensor: Action to take in the environment.
         """
+        raw_obs = obs
         if self.cfg.task_specification.obs == "rgb":
             obs = obs.to(self.device, non_blocking=True).unsqueeze(0)
         elif self.cfg.task_specification.obs == "rgb_state":
             obs = obs.to(self.device, non_blocking=True).unsqueeze(0)
         if self.cfg.get("token_eval"):
             from .costgrad import timed_plan
-            return timed_plan(self, obs, steps_left)
+            return timed_plan(self, obs, steps_left, raw_obs)
         z = self.model.encode(obs, act=True)
         a = self.plan(
             z,

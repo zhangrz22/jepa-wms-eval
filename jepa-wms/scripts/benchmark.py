@@ -129,7 +129,10 @@ def main():
     parser.add_argument("--anchors", type=float, default=0.0, help="Fraction of COSTGRAD slots for coverage")
     parser.add_argument("--diagnose", action="store_true", help="Check sparse predictions on the first observation")
     parser.add_argument("--audit-ranks", action="store_true", help="Diagnose initial candidate pools only")
+    parser.add_argument("--hand-guidance", action="store_true")
     args = parser.parse_args()
+    if args.hand_guidance and (args.dataset, args.variant, args.selector) != ("metaworld", "reach-wall", "costgrad"):
+        parser.error("--hand-guidance requires MetaWorld Reach-Wall with COSTGRAD")
     if args.audit_ranks and (args.selector != "costgrad" or args.gpus != 1 or args.smoke):
         parser.error("Rank audit requires single GPU COSTGRAD without smoke")
     if not 0 <= args.anchors < 1 or ((args.anchors or args.diagnose) and args.selector != "costgrad"):
@@ -156,7 +159,7 @@ def main():
         print(f"Local requirements found; idle GPUs: {devices}")
         return
     if args.selector:
-        cfg["token_eval"] = dict(method=args.selector, k=256 if args.selector == "full" else args.tokens,
+        cfg["token_eval"] = dict(method=args.selector, hand_guidance=args.hand_guidance, k=256 if args.selector == "full" else args.tokens,
                                  anchors=args.anchors, diagnose=args.diagnose, audit_ranks=args.audit_ranks)
     if args.smoke:
         cfg["meta"]["quick_debug"] = True
