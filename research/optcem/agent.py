@@ -177,7 +177,7 @@ class LocalAgent(GC_Agent):
             assert not meta["elite_handoff"] and meta["cem_iters"] == 5*passes
             assert meta["adam_steps_run"] == 10*passes
             details = {k: meta[k] for k in ("cem_iters", "adam_steps_run", "did_restart", "total_candidates",
-                                            "total_pred_steps", "final_min_cost")}
+                                            "total_pred_steps", "final_min_cost", "restart_improved", "iter0_min_cost")}
         elif self.arm == "spectral-short":
             details = dict(cem_iters=5, adam_steps_run=0, did_restart=False, total_candidates=5*self.planner.num_samples,
                            total_pred_steps=h*5*self.planner.num_samples)

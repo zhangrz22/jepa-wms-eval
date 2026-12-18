@@ -16,8 +16,12 @@ CEM_WINS = {"pusht": (62, 62), "pointmaze": (77, 83), "wall": (61, 72)}
 def folder(method, task, model):
     if task == "reach-wall" and method != "liumq3090":
         directory = "reach-guide-v1" if model == "jepa-wm" else "reach-guide-dino-v1"
+        if method == "fixed-hybrid":
+            return BASE / directory / "spar5"
         name = "gradcem-retry" if (method, model) == ("gradcem", "jepa-wm") else method
         return BASE / directory / name
+    if method == "fixed-hybrid":
+        return BASE / "ablation" / "fp32-v1" / f"{method}_{task}_{model}"
     if (method, task, model) == ("liumq3090", "pusht", "jepa-wm"):
         return BASE / method / "pusht-jepa-v1/std80"
     version = "balanced-v1" if method == "icem" else "fp32-v1"
@@ -45,6 +49,13 @@ def cell(method, task, model):
         plans = [r for r in records if "plan_s" in r]
         assert len(plans) == n * (7 if guided else 1)
         assert all(r.get("guide", False) == guided for r in plans)
+        if method == "fixed-hybrid":
+            for plan in plans:
+                passes = 1 + int(plan["did_restart"])
+                assert plan["cem_iters"] == 5 * passes and plan["adam_steps_run"] == 10 * passes
+        if method == "spectral-short" and guided:
+            assert all(p["cem_iters"] == 5 and p["total_candidates"] == 750 and
+                       p["adam_steps_run"] == 0 and not p["did_restart"] for p in plans)
         if method == "icem":
             assert all(r["counts"][0] in (240, 243) for r in plans)
     seconds = median(r["plan_s"] for r in plans)

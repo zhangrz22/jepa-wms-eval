@@ -11,10 +11,12 @@ root = Path('/data3/zhangrongzhou/world-model') / (
 )
 jobs=[]
 for method in (sys.argv[1:] or ['icem','optcem','optcem-spectral','mppi','gradcem']):
-    folder=root/(method+"-retry" if sys.argv[1:] and method != "original-cem" else method)
+    folder=root/"spar5" if method == "fixed-hybrid" else root/(method+"-retry" if sys.argv[1:] and method not in ("original-cem", "fixed-hybrid", "spectral-short") else method)
     folder.mkdir(parents=True)
     for card in probe()['gpus']:
         gpu=str(card['index'])
+        if method in ("fixed-hybrid", "spectral-short") and int(gpu) not in range(6, 10):
+            continue
         if not card['idle'] or not card['name'].endswith('RTX 3090') or gpu in [j[0] for j in jobs]:
             continue
         lease=(Path.home()/'.cache/jepa-wms-gpu-locks'/card['uuid']).open('a')

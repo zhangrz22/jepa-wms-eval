@@ -157,9 +157,11 @@ def main():
             cfg["optcem"] = {"dtype": "fp32", "compile_mode": "default"}
             if args.planner in ("fixed-hybrid", "spectral-short"):
                 from research.optcem.ablation import configure
-                if args.dataset == "metaworld":
-                    parser.error("Open-loop ablations only")
-                configure(cfg, args.planner, args.model)
+                guided = args.dataset == "metaworld"
+                if guided and (args.variant != "reach-wall"
+                               or os.getenv("JEPA_REACH_GUIDE") != "1"):
+                    parser.error("Use guided ablations with --variant reach-wall and JEPA_REACH_GUIDE=1")
+                configure(cfg, args.planner, args.model, reach_wall=guided)
             if args.planner == "original-cem":
                 cfg["optcem"]["arm"] = "original-cem"
                 if args.timing_four:
