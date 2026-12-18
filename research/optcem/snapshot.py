@@ -7,13 +7,17 @@ from native_report import report
 
 BASE = Path("/data3/zhangrongzhou/world-model")
 TASKS = {"pusht": "Push-T", "pointmaze": "PointMaze", "wall": "Wall", "reach-wall": "Reach-Wall"}
-METHODS = {"original-cem": "CEM", "optcem": "CEM-Opt", "optcem-spectral": "固定频谱",
+METHODS = {"original-cem": "CEM", "optcem": "CEM-Opt", "costgrad": "COSTGRAD",
            "icem": "iCEM", "mppi": "MPPI", "gradcem": "GradCEM", "liumq3090": "SPAR"}
 # Full original CEM win counts from docs/BASELINE_SUPPLEMENT.md, DINO then JEPA.
 CEM_WINS = {"pusht": (62, 62), "pointmaze": (77, 83), "wall": (61, 72)}
 
 
 def folder(method, task, model):
+    if method == "costgrad":
+        if task == "reach-wall":
+            return BASE / method / "reach-guide-v1" / model
+        return BASE / method / "paper-v1" / f"{method}_{task}_{model}"
     if task == "reach-wall" and method != "liumq3090":
         directory = "reach-guide-v1" if model == "jepa-wm" else "reach-guide-dino-v1"
         if method == "fixed-hybrid":
@@ -53,6 +57,8 @@ def cell(method, task, model):
             for plan in plans:
                 passes = 1 + int(plan["did_restart"])
                 assert plan["cem_iters"] == 5 * passes and plan["adam_steps_run"] == 10 * passes
+        if method == "costgrad":
+            assert all(p["tokens"] == 128 and p["method"] == "costgrad" for p in plans)
         if method == "spectral-short" and guided:
             assert all(p["cem_iters"] == 5 and p["total_candidates"] == 750 and
                        p["adam_steps_run"] == 0 and not p["did_restart"] for p in plans)
