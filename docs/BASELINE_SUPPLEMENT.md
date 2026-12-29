@@ -2,7 +2,7 @@
 
 # 补充基线逐组结果
 
-2026-12-17 复核。与[主表](BASELINE_SNAPSHOT.md)及[论文附录 D](ICML_DRAFT.md#appendix-d-additional-baselines)配套。D 为 DINO-WM，J 为 JEPA-WM。每个方法计划完成六组开环各 96 局、四组闭环各 48 局。闭环每局规划七次。
+2026-12-17 复核。与[主表](archive/BASELINE_SNAPSHOT.md)及[论文附录 D](archive/ICML_DRAFT.md#appendix-d-additional-baselines)配套。D 为 DINO-WM，J 为 JEPA-WM。每个方法计划完成六组开环各 96 局、四组闭环各 48 局。闭环每局规划七次。
 
 表中时间单位为秒。整局均时包含仿真与初始化等开销，规划 P50/P95 按已完成局对应的调用计算，使用线性插值。中断组仅记录实际进度，不计入完整比较。空白记录不计为失败。原始 CEM 局数来自历史汇总，已核对 eval.csv 的成功率及 ep_time。其他方法由 planning-0.jsonl 重算。
 

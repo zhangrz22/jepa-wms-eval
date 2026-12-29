@@ -46,4 +46,4 @@ python research/pusht_recovery/analyze.py logs/allocation96/late_random logs/all
 python research/pusht_recovery/analyze.py logs/allocation96/dense logs/allocation96/early_random
 ```
 
-[实验记录与确认结果](../../docs/EXPERIMENTS.md)
+[实验记录与确认结果](../../docs/archive/EXPERIMENTS.md)

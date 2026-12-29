@@ -11,8 +11,8 @@ from main_method import resolve_arms
 import paired_eval_mw as mw
 from omegaconf import OmegaConf
 from paired_eval_mw import damp_reach_actions, parse_spec as parse_mw_spec
-from experiments.hybrid_planner import HybridCEMAdamPlanner
-from research.cem_interventions.policies import temporal_noise
+from spar.planner import HybridCEMAdamPlanner
+from spar.sampling import temporal_noise
 
 
 def planner_for(spec):

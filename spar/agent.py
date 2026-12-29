@@ -1,4 +1,4 @@
-"""Native full-budget CEM with the same accelerated predictor as the paired pilot."""
+"""Simulator adapter, warm-up and synchronized timing for SPAR and its CEM controls."""
 import json
 from functools import partial
 from pathlib import Path
@@ -7,16 +7,7 @@ from time import perf_counter
 import torch
 
 from evals.simu_env_planning.planning.gc_agent import GC_Agent, damp_reach_actions
-from research.cem_interventions.policies import temporal_noise
-
-
-def spectral_noise(raw):
-    """Apply the hybrid planner's spectrum over physical time, never across candidates."""
-    horizon, count, width = raw.shape
-    if width % 5:
-        raise ValueError("Expected five physical actions per model step")
-    physical = raw.transpose(0, 1).reshape(count, horizon * 5, -1)
-    return temporal_noise(physical).reshape(count, horizon, width).transpose(0, 1)
+from spar.sampling import spectral_noise
 
 
 class LocalAgent(GC_Agent):

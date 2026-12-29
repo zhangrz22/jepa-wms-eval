@@ -192,7 +192,7 @@ def main_distributed_episodes_eval(cfg: dict, model=None, dset=None, preprocesso
 
     agent_type = GC_Agent
     if cfg.get("optcem"):
-        from research.optcem.agent import LocalAgent as agent_type
+        from spar.agent import LocalAgent as agent_type
     elif cfg.get("adaptive"):
         from research.adaptive3090.agent import LocalAgent as agent_type
     agent = agent_type(cfg, model, dset=dset, preprocessor=preprocessor)

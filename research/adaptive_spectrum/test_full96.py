@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 import torch
-from experiments.hybrid_planner import HybridCEMAdamPlanner
+from spar.planner import HybridCEMAdamPlanner
 
 
 def test_hybrid():

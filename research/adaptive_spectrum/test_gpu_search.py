@@ -1,7 +1,7 @@
 """Run on CPU to compare with native optimized CEM before assigning a GPU."""
 import torch
 from research.adaptive_spectrum.gpu import search
-from research.optcem.agent import spectral_noise
+from spar.sampling import spectral_noise
 from evals.simu_env_planning.planning.planning.planner import CEMPlanner
 
 

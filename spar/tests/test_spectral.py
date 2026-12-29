@@ -4,8 +4,8 @@ from types import SimpleNamespace
 import torch
 
 from evals.simu_env_planning.planning.planning.planner import CEMPlanner
-from experiments.hybrid_planner import HybridCEMAdamPlanner
-from research.optcem.agent import spectral_noise
+from spar.planner import HybridCEMAdamPlanner
+from spar.sampling import spectral_noise
 
 
 def test_spectral():

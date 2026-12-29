@@ -2,7 +2,7 @@
 
 复现论文描述时，用 `--planner spar`。研究自适应预算时，用 `--planner adaptive` 或早期配对脚本的 `--arms main`。三者的精度、候选宽度和重启条件不同。选定入口后，先看生成的配置，再解释成功率和延迟。
 
-[方法与命令](../research/optcem/) · [论文汇总与来源](../paper/) · [早期评测入口](../README.zh-CN.md) · [补充基线](BASELINE_SUPPLEMENT.md)
+[方法与命令](../spar/) · [论文汇总与来源](../paper/) · [早期评测入口](../README.zh-CN.md) · [补充基线](BASELINE_SUPPLEMENT.md)
 
 ## 1. 为什么从缩短搜索转向精修
 
@@ -11,21 +11,21 @@
 - **每次预测能省多少时间？** 让预测器只返回打分所需的末帧，减少诊断计算，保留候选数和轮数。[3090 初测](../research/optcem/PILOT.md)对比首轮精英集合、动作和成败。每种模型仅 4 局。论文用 CEM-Opt 控制这部分工程收益。
 - **如何减少预测次数？** 先让相邻动作的扰动相关，提高整段轨迹朝同一方向移动的机会。短搜索结束后，精英均值可能混合两条不同路线。保留单条优质样本作为额外起点，能让梯度精修沿不同路线继续搜索。参见[动作频谱与位移](../research/mechanism/)和[同一批候选的决策回放](../research/paper/)。
 
-[早期实验记录](EXPERIMENTS.md)还保留了低频筛选、混合精度、精英边界复算、跨轮复用和选择性延伸预测等尝试。[阶段报告](RESEARCH_REPORT.md)解释了为什么少算几步未必缩短实际延迟。重做这些实验时，必须同时看候选排序、执行成败和同步计时。
+[早期实验记录](archive/EXPERIMENTS.md)还保留了低频筛选、混合精度、精英边界复算、跨轮复用和选择性延伸预测等尝试。[阶段报告](archive/RESEARCH_REPORT.md)解释了为什么少算几步未必缩短实际延迟。重做这些实验时，必须同时看候选排序、执行成败和同步计时。
 
 ## 2. 三套协议如何对应
 
 | 来源 | 入口与预算 | 证据 |
 |---|---|---|
-| 论文描述，3090 FP32 | `--planner spar`。每次尝试固定五轮，开环两模型均 300/10，Reach-Wall 均 150/5。均可冷重启一次 | [72 行论文表格](../paper/planning-results.csv)和[历史主表](BASELINE_SNAPSHOT.md)。缺逐次日志，当前实现用于新评测 |
-| 较早的 3090 研究 | `fixed-hybrid` 与 `adaptive`。开环 DINO-WM 用 300/10，JEPA-WM 用 150/5。自适应版会改变交接轮次 | [当时的草稿与分组结果](ICML_DRAFT.md)、[初始尺度与热启动](../research/adaptive3090/SWEEP.md)。当时对照还包含无手部反馈的闭环实验 |
+| 论文描述，3090 FP32 | `--planner spar`。每次尝试固定五轮，开环两模型均 300/10，Reach-Wall 均 150/5。均可冷重启一次 | [72 行论文表格](../paper/planning-results.csv)和[历史主表](archive/BASELINE_SNAPSHOT.md)。缺逐次日志，当前实现用于新评测 |
+| 较早的 3090 研究 | `fixed-hybrid` 与 `adaptive`。开环 DINO-WM 用 300/10，JEPA-WM 用 150/5。自适应版会改变交接轮次 | [当时的草稿与分组结果](archive/ICML_DRAFT.md)、[初始尺度与热启动](../research/adaptive3090/SWEEP.md)。当时对照还包含无手部反馈的闭环实验 |
 | 5090 配对验证 | `--arms main`。FP16 快速预测器，按模型选宽度，自适应交接，旧的闭环引导版禁用重启 | [方法](METHOD.md)、[验收规则](ACCEPTANCE.md)、[结果](MERGED_RESULTS.md)和[完整配对档案](../results/2026-12-14/) |
 
 5090 的加速倍数取逐局耗时比的中位数。论文对八组各自的规划耗时中位数取几何均值，再算两种方法的比值。不能把不同卡、不同基线和不同统计量串乘。
 
 ### 3090 开环结果为何还需追溯
 
-下表每格为成功局数（共 96 局）与单次规划中位秒数。前三个数值列分别来自[旧草稿表 1](ICML_DRAFT.md)和[论文 CSV](../paper/planning-results.csv)。最后一列只表示两项汇总值同时相同。
+下表每格为成功局数（共 96 局）与单次规划中位秒数。前三个数值列分别来自[旧草稿表 1](archive/ICML_DRAFT.md)和[论文 CSV](../paper/planning-results.csv)。最后一列只表示两项汇总值同时相同。
 
 | 任务和模型 | 旧 Fixed | 旧 Hybrid | 论文 SPAR | 数值一致 |
 |---|---:|---:|---:|---|
@@ -67,13 +67,13 @@
 
 | 源提交 | 合入内容或处理方式 |
 |---|---|
-| `6a5c626` | 快速预测器、自适应混合搜索、5090 配对工具与历史证据。见[早期合并记录](BRANCH_MERGE.md) |
+| `6a5c626` | 快速预测器、自适应混合搜索、5090 配对工具与历史证据。见[早期合并记录](archive/BRANCH_MERGE.md) |
 | `c2d9537` | CEM-Opt、MPPI、GradCEM、频谱对照、五轮消融、选择回放和旧报告 |
 | `1fcfa2c` | 3090 自适应入口、初始尺度、闭环热启动和[机制分析](../research/mechanism/) |
 | `344ffdb` | CEM-GD 的冷启动、跨次复用和线搜索。与 GradCEM 分开命名 |
 | `5a527c2` | iCEM 多档预算。保留上面主线的分块打分与配对接口 |
-| `03d0ca4` | COSTGRAD、全量和随机对照、排序诊断、[基线筛选记录](JEPA_BASELINES.md) |
+| `03d0ca4` | COSTGRAD、全量和随机对照、排序诊断、[基线筛选记录](archive/JEPA_BASELINES.md) |
 | `db2b567`、`f0604ce` | DemoProp 与 GRASP 实现和测试 |
 | `2483eca` | 比较方案备忘。MPPI、iCEM 后续实际评测。Nevergrad、ToMe 的建议没有对应论文结果 |
 
-[初始研究计划](PAPER_PLAN_CN.md)、[5090 研究草稿](merged.pdf)与[3090 早期草稿](ICML_DRAFT.md)保留当时的判断。最新版论文和海报的差异见[版本记录](../paper/#what-changed-between-versions)。
+[初始研究计划](archive/PAPER_PLAN_CN.md)、[5090 研究草稿](merged.pdf)与[3090 早期草稿](archive/ICML_DRAFT.md)保留当时的判断。最新版论文和海报的差异见[版本记录](../paper/#what-changed-between-versions)。

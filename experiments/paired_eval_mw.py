@@ -146,7 +146,7 @@ def _all_presets() -> Dict[str, Dict[str, Any]]:
     except Exception:
         pass
     try:
-        from experiments.hybrid_planner import HYBRID_PRESETS
+        from spar.planner import HYBRID_PRESETS
 
         merged.update(HYBRID_PRESETS)
     except Exception:
@@ -401,7 +401,7 @@ def build_runtime(task_name: str, model_name: str, device: Any):
 def _get_fast_unroll_for_model(model, spec: Dict[str, Any]):
     pred_type = getattr(getattr(model, "model", None), "pred_type", "dino_wm")
     if pred_type == "AdaLN":
-        from experiments.fast_adaln_predictor import get_or_create_fast_adaln_unroll
+        from spar.predictors.jepa_wm import get_or_create_fast_adaln_unroll
 
         return get_or_create_fast_adaln_unroll(
             model,
@@ -410,7 +410,7 @@ def _get_fast_unroll_for_model(model, spec: Dict[str, Any]):
             use_kv_cache_h1=bool(spec.get("use_kv_cache_h1", True)),
             dtype_tag=str(spec.get("dtype", "bf16")),
         )
-    from experiments.fast_predictor import get_or_create_fast_unroll
+    from spar.predictors.dino_wm import get_or_create_fast_unroll
 
     return get_or_create_fast_unroll(
         model,
@@ -424,7 +424,7 @@ def _get_fast_unroll_for_model(model, spec: Dict[str, Any]):
 def install_planner(cfg, agent, model, spec: Dict[str, Any], default_sdpa: Any):
     """Install a fresh planner for a paired MetaWorld arm."""
     from experiments.adaptive_cem import AdaptiveCEMPlanner
-    from experiments.hybrid_planner import HybridCEMAdamPlanner
+    from spar.planner import HybridCEMAdamPlanner
 
     spec = resolve_spec(spec)
     use_sdpa = spec.get("use_sdpa", default_sdpa)

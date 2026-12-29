@@ -1,6 +1,6 @@
 import torch
 from research.adaptive_spectrum.spectrum import adaptive, keep_dc, prior, sample
-from research.cem_interventions.policies import temporal_noise
+from spar.sampling import temporal_noise
 
 
 def test_power():

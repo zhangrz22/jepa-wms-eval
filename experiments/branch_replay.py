@@ -47,7 +47,7 @@ def fresh_windows(folder, split="fresh84"):
 def replay_trace(planner, trace, meta, elapsed, action, replay):
     """Evaluate every prefix after the measured call. Adam never draws random numbers."""
     import torch
-    from experiments.hybrid_planner import _to_fp32_enc
+    from spar.planner import _to_fp32_enc
 
     spec = planner.exp_cfg
     steps = trace["steps"]

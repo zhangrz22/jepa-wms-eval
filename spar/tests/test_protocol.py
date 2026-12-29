@@ -9,7 +9,7 @@ from omegaconf import OmegaConf
 
 import benchmark
 from planner_options import add_options, configure_planner
-from research.optcem.agent import LocalAgent
+from spar.agent import LocalAgent
 
 
 def resolve(task, model, *options):

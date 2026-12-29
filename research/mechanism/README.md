@@ -135,4 +135,4 @@ Adam 对照逐局核对了相同的 CEM 最优代价。A 挽回 16 局、损失 
 - [分析脚本](pusht.py) 使用 `$JEPAWM_DSET/pusht_noise/val/rel_actions.pth` 和 `results/2026-12-14/evidence/wide/` 下的 `val96_seed1_r8`（A）、`main96`（B）。
 - 消融依次使用 `quick3` 与 `spectral300`，以及 `wide_no_adam`、`wide_adam_only`、`wide_no_restart`、`wide_no_gate`。参见[历史结果](../../docs/MERGED_RESULTS.md)。
 - 通过 `SPAR_FP32_RECORDS` 指定本地 FP32 记录目录。仓库未收录这批逐局记录，脚本会跳过这部分。跨设备、跨精度结果分开报告。
-- [规划器实现](../../experiments/hybrid_planner.py) 与 [DINO-WM 配置](../../experiments/configs/spectral300.json)、[JEPA-WM 配置](../../experiments/configs/spectral150.json)。
+- [规划器实现](../../spar/planner.py) 与 [DINO-WM 配置](../../experiments/configs/spectral300.json)、[JEPA-WM 配置](../../experiments/configs/spectral150.json)。

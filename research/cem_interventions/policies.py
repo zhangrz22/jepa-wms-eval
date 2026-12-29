@@ -3,18 +3,13 @@ import numpy as np
 import torch
 
 
-def temporal_noise(raw, *, white=False, filter_spectrum=None):
-    """Color [candidate, physical step, coordinate] innovations with unit marginal variance."""
-    steps = raw.shape[1]
-    freq = torch.fft.rfftfreq(steps, device=raw.device).clamp_min(1 / steps)
-    weights = torch.ones_like(freq) if white else freq.pow(-1.)
-    if filter_spectrum is not None:
-        weights = filter_spectrum(weights, freq)
-    energy = weights[0]**2 + weights[-1]**2 + 2 * (weights[1:-1]**2).sum()
-    if steps % 2:
-        energy += weights[-1]**2
-    spectrum = torch.fft.rfft(raw, dim=1) * weights[None, :, None]
-    return torch.fft.irfft(spectrum, n=steps, dim=1) * (steps / energy).sqrt()
+# Historical experiments also load this module directly from its directory.
+if not __package__:
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from spar.sampling import temporal_noise
 
 
 def install(planner, name, seed, transform_proposals=None, filter_spectrum=None):

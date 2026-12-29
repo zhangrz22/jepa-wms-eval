@@ -17,7 +17,7 @@ import torch.nn.functional as F
 from tensordict.tensordict import TensorDict
 from torch.nn.attention import sdpa_kernel
 
-from experiments.fast_predictor import FAST_SDPA_BACKENDS, FastViTPredictorCore
+from spar.predictors.dino_wm import FAST_SDPA_BACKENDS, FastViTPredictorCore
 
 FP8_MAX = 448.0
 

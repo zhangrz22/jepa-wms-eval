@@ -97,7 +97,7 @@ def configure_planner(cfg, args, parser):
     if planner in OPTIMIZED:
         cfg["optcem"] = {"dtype": "fp32", "compile_mode": "default", "guidance": guide}
         if planner in ("fixed-hybrid", "spectral-short", "spar", "spar-short"):
-            from research.optcem.ablation import configure
+            from spar.protocol import configure
             if args.dataset == "metaworld" and not guide:
                 parser.error("Use --variant reach-wall --hand-guidance for guided ablations")
             configure(cfg, planner, args.model, reach_wall=guide)

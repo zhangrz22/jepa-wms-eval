@@ -1,4 +1,4 @@
-> 3090 主表的历史快照。数值与[论文汇总](../paper/)一致，配置溯源见[研究历程](RESEARCH_HISTORY.md)。
+> 3090 主表的历史快照。数值与[论文汇总](../../paper/)一致，配置溯源见[研究历程](../RESEARCH_HISTORY.md)。
 
 | 任务 | 模型 | CEM | CEM-Opt | COSTGRAD | iCEM | MPPI | GradCEM | SPAR |
 |---|---|---:|---:|---:|---:|---:|---:|---:|

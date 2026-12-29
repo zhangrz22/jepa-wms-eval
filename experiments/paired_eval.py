@@ -23,10 +23,10 @@ from evals.simu_env_planning.planning.common.parser import parse_cfg
 from evals.simu_env_planning.planning.gc_agent import GC_Agent
 from evals.simu_env_planning.planning.planning.planner import CEMPlanner
 from experiments.adaptive_cem import PRESETS, AdaptiveCEMPlanner
-from experiments.fast_adaln_predictor import get_or_create_fast_adaln_unroll
-from experiments.fast_predictor import get_or_create_fast_unroll
+from spar.predictors.jepa_wm import get_or_create_fast_adaln_unroll
+from spar.predictors.dino_wm import get_or_create_fast_unroll
 from experiments.fp8_linear import get_or_create_fast_fp8_unroll
-from experiments.hybrid_planner import HYBRID_PRESETS, HybridCEMAdamPlanner
+from spar.planner import HYBRID_PRESETS, HybridCEMAdamPlanner
 from research.adaptive_precision.boundary import configure as configure_icem
 from research.search_variants.variants import configure as configure_search
 

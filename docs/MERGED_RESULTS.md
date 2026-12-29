@@ -1,4 +1,4 @@
-> 历史研究记录。文中的主方法、基线和命令沿用当时的定义。最终 SPAR 设置见[方法说明](../research/optcem/)，版本差异见[研究历程](RESEARCH_HISTORY.md)。
+> 历史研究记录。文中的主方法、基线和命令沿用当时的定义。最终 SPAR 设置见[方法说明](../spar/)，版本差异见[研究历程](RESEARCH_HISTORY.md)。
 
 # 冻结世界模型规划加速实验
 
@@ -108,7 +108,7 @@ Reach 中，`quick150` 成功 25/48，优于 Base 的 19/48，配对加速 3.57 
 
 ## 复现和查数
 
-[方法配置](../experiments/configs/)与[规划器](../experiments/hybrid_planner.py)保留为显式选项。[合并记录](BRANCH_MERGE.md)给出输入重建与两个分支的复测命令。[验收方案](ACCEPTANCE.md)列出四组、消融、压力测试和离线汇总命令。论文源文件为 [merged.typ](merged.typ)，与 `acceptance.json` 放在同一目录后编译。
+[方法配置](../experiments/configs/)与[规划器](../spar/planner.py)保留为显式选项。[合并记录](archive/BRANCH_MERGE.md)给出输入重建与两个分支的复测命令。[验收方案](ACCEPTANCE.md)列出四组、消融、压力测试和离线汇总命令。论文源文件为 [merged.typ](merged.typ)，与 `acceptance.json` 放在同一目录后编译。
 
 实验代码版本为分支对照 `fb378a9`、窄版消融 `442a88b`、跨任务 `9a650cc`、宽版消融及压力测试 `13d8f76`、AMD 梯度诊断 `26b2d66`、到达任务减速对照 `3c0cb1a` 和方向反馈 `aebf227`。跨任务的个别分片因其他计算进程加入而退出，使用 `95ce5bd` 的恢复脚本核对已完成前缀后在空卡续跑，统计只读最终分片。原始 JSONL 留有配置、种子、执行顺序、模型、设备类型、动作指纹、回放结果和耗时。
 

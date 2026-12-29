@@ -2,7 +2,7 @@
 
 This is a 21-scene diagnostic on DINO-WM. It holds the sampled population fixed and disables restart. It records the final mean, best final sample, best refined path and selected plan. Comparing these choices tests whether a lower predicted cost translates to better execution.
 
-The earlier manuscript reports 13, 16, 17 and 16 successes respectively. The standalone submission reports the first three. See [the version notes](../../paper/#what-changed-between-versions). The original 21 per-scene JSON files were unavailable. The [historical decisions figure](../../docs/figures/push-decisions.png) and [cost figure](../../docs/figures/refinement-cost.png) accompany the [earlier study](../../docs/ICML_DRAFT.md).
+The earlier manuscript reports 13, 16, 17 and 16 successes respectively. The standalone submission reports the first three. See [the version notes](../../paper/#what-changed-between-versions). The original 21 per-scene JSON files were unavailable. The [historical decisions figure](../../docs/archive/figures/push-decisions.png) and [cost figure](../../docs/archive/figures/refinement-cost.png) accompany the [earlier study](../../docs/archive/ICML_DRAFT.md).
 
 Run from the root with a dedicated idle GPU and the [simulator environment](../../docs/SETUP.md). The last command writes new figures to the output directory. Instrumentation and extra simulator rollouts invalidate latency comparisons.
 

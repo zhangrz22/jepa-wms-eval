@@ -47,4 +47,4 @@ bash jepa-wms/scripts/benchmark.sh pusht dino-wm --planner optcem
 bash jepa-wms/scripts/benchmark.sh pusht dino-wm --planner spar
 ```
 
-See [benchmark profiles](../research/optcem/) for matched comparisons. The [Chinese guide](../README.zh-CN.md) also covers the upstream multi-view tasks. Historical RoboCasa XML dumps now refer to package-relative asset names. The RoboCasa installation supplies the actual simulator assets.
+See [benchmark profiles](../spar/) for matched comparisons. The [Chinese guide](../README.zh-CN.md) also covers the upstream multi-view tasks. Historical RoboCasa XML dumps now refer to package-relative asset names. The RoboCasa installation supplies the actual simulator assets.

@@ -9,7 +9,7 @@ from tensordict.tensordict import TensorDict
 
 from evals.simu_env_planning.planning.planning.planner import CEMPlanner, PlanningResult
 from experiments import restart_gate
-from research.cem_interventions.policies import temporal_noise
+from spar.sampling import temporal_noise
 
 
 def _to_fp32_enc(z):

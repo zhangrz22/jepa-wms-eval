@@ -1,4 +1,4 @@
-> 历史研究记录。文中的主方法、基线和命令沿用当时的定义。最终 SPAR 设置见[方法说明](../research/optcem/)，版本差异见[研究历程](RESEARCH_HISTORY.md)。
+> 历史研究记录。文中的主方法、基线和命令沿用当时的定义。最终 SPAR 设置见[方法说明](../../spar/)，版本差异见[研究历程](../RESEARCH_HISTORY.md)。
 
 # 冻结世界模型规划加速：验证结果与技术记录
 
@@ -62,11 +62,11 @@ Push-T 主评测使用 96 局固定清单（`pusht_val96_seed1_r8.json`，21 条
 
 ### 4.1 数学等价的结构加速（零精度损失）
 
-1. **`FastDinoWMUnroll`（`experiments/fast_predictor.py`，1.71x）**：
+1. **`FastDinoWMUnroll`（`spar/predictors/dino_wm.py`，1.71x）**：
    - 将未对齐维度零填充至 16 字节对齐（Push-T `414 -> 416`，MetaWorld `424 -> 432`，保持 `LayerNorm` 仅作用于原有效维）。
    - 用无掩码分块 SDPA（`f0->f0` 与 `f1->[f0,f1]`）替代布尔 `attn_mask`，启用 FlashAttention 并省去 25% 无效注意力计算。
    - 复用 `h=0 -> h=1` 逐层可微 `(K0, V0)` 缓存，在最后一层跳过无用 `f0` 输出与 FFN，配合 `torch.compile(mode="default")` 与末帧输出模式。FP32 误差 `2.38e-7`，6 步梯度余弦 `1.000000`。
-2. **`FastAdaLNUnroll`（`experiments/fast_adaln_predictor.py`，8.21x）**：
+2. **`FastAdaLNUnroll`（`spar/predictors/jepa_wm.py`，8.21x）**：
    - 针对 `VisionTransformerAdaLN`（`dim=400`, `16 heads`, `head_dim=25`, 3D RoPE），将奇数 `head_dim=25` 零填充至 `32` 并显式传入 `scale=25**-0.5=0.2` 启用 FlashAttention。
    - 预计算 FP32 3D RoPE 查表（严格匹配上游 `.repeat(1, 2)` 布局），以广播形状 `[B, T_w, 1, 400]` 计算 `adaLN_modulation`（消除 256 倍 `repeat_interleave` 显存开销），复用 `B=1` 初始 `predictor_embed`、`h>=2` 的 `tok_prev`、`h=0->1` 后置 RoPE KV 缓存与末层 `f0` 跳过。
    - 对 `z_all` 时间切片显式调用 `.contiguous()`，确保编译后张量步长与 `T` 无关（跨 `T ∈ {6, 5, 2}` 零重编译）。单轮 `B=300` 从 `2150.5 ms` 降至 `261.96 ms`（**8.21x**），显存从 `8.00 GB` 降至 `3.09 GB`，FP32 误差 `4.77e-7`，6 步梯度余弦 `1.000000`。

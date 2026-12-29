@@ -1,4 +1,6 @@
-# JEPA-WMs 完整规划评测
+# SPAR 与 JEPA-WMs 规划评测
+
+[海报](paper/poster.pdf) · [主方法](spar/) · [论文结果](paper/) · [研究历程](docs/RESEARCH_HISTORY.md) · [对照方法](research/) · [配对实验](experiments/) · [实验日志](results/)
 
 > 这份中文指南保留了早期 5090 配对评测和环境准备步骤。下文的 `--arms main` 指当时的自适应方案。论文版使用 `--planner spar`，详见[快速开始](README.md)、[研究历程](docs/RESEARCH_HISTORY.md)和[论文结果](paper/)。
 
@@ -8,7 +10,7 @@
 
 **每个组合的主基线**是用该组合的发布权重、规划配置和任务变体运行完整评测。以首个开发对象 **Push-T × DINO-WM** 为例，完整基线使用 300 个候选、10 个精英、30 轮 CEM 和预测深度 6，开环执行 30 个物理步，评测 96 局。本地启动器默认关闭可选解码头与逐轮绘图。其他组合的预算以各自 YAML 为准。[各组合配置](jepa-wms/configs/evals/simu_env_planning)
 
-**加速方法如何判定有效？** 在 Push-T 上，使用相同的验证任务、规划种子和硬件重测完整基线与新方法。逐局计算加速倍数，要求中位数至少为 **1.5 倍**；计算成功率差（新方法减完整基线），要求按轨迹聚类的 95% 置信区间下界高于 **−3 个百分点**。历史 15 轮对照实现了 2 倍加速，但 96 局少成功 4 局，未达到第二项要求。[成功定义、计时范围与实验结果](docs/EXPERIMENTS.md)
+**加速方法如何判定有效？** 在 Push-T 上，使用相同的验证任务、规划种子和硬件重测完整基线与新方法。逐局计算加速倍数，要求中位数至少为 **1.5 倍**；计算成功率差（新方法减完整基线），要求按轨迹聚类的 95% 置信区间下界高于 **−3 个百分点**。历史 15 轮对照实现了 2 倍加速，但 96 局少成功 4 局，未达到第二项要求。[成功定义、计时范围与实验结果](docs/archive/EXPERIMENTS.md)
 
 ## 主方法与强基线
 
@@ -24,7 +26,7 @@
 
 在同一型号显卡的 JEPA-WM × Push-T 上，选 **`spectral150`**。原 5090 清单成功数从 61/96 提至 71/96，P50 从 52.10 秒降至 1.11 秒。逐局配对加速中位数为 47.08 倍，累计耗时比为 37.20 倍。完整 Base 每轮仍评 300 条，分两批各评 150 条。`spectral300` 多成功 1 局，配对加速 29.90 倍。
 
-方法在 30 个物理步上生成有色噪声。[宽版](experiments/configs/spectral300.json)每轮搜索 300 条候选并保留 10 条精英，[窄版](experiments/configs/spectral150.json)每轮搜索 150 条并保留 5 条。FP16 快速预测器负责评分，达到条件后提前切换到八起点 Adam，精修后仍未达标时再重启一次。详见[规划器实现](experiments/hybrid_planner.py)与[四组验收、消融及重算命令](docs/ACCEPTANCE.md)。
+方法在 30 个物理步上生成有色噪声。[宽版](experiments/configs/spectral300.json)每轮搜索 300 条候选并保留 10 条精英，[窄版](experiments/configs/spectral150.json)每轮搜索 150 条并保留 5 条。FP16 快速预测器负责评分，达到条件后提前切换到八起点 Adam，精修后仍未达标时再重启一次。详见[规划器实现](spar/planner.py)与[四组验收、消融及重算命令](docs/ACCEPTANCE.md)。
 
 在仓库根目录准备好环境后，用以下命令做一次空卡配对复测。输出目录须为新目录。只运行候选可将末尾的 `--arms base spectral300` 改为 `--arms spectral300`。分片数不同会改变执行顺序。完整实验沿用验收文档中的方法列表。
 
@@ -42,7 +44,7 @@ cp -r "$R/manifests" "$J/"
   --model jepa-wm --splits val96_seed1_r8 --arms base spectral150
 ```
 
-[合并记录和复测命令](docs/BRANCH_MERGE.md)说明如何用同一入口测试两个分支和融合方案。原发布配置与下方完整评测命令继续保留。历史结果分别见[有色采样与精度复评](docs/EXPERIMENTS.md)和[混合规划与按需补采样](docs/PLANNING_UPDATE.md)。
+[合并记录和复测命令](docs/archive/BRANCH_MERGE.md)说明如何用同一入口测试两个分支和融合方案。原发布配置与下方完整评测命令继续保留。历史结果分别见[有色采样与精度复评](docs/archive/EXPERIMENTS.md)和[混合规划与按需补采样](docs/archive/PLANNING_UPDATE.md)。
 
 ## MetaWorld 到达任务的追加方案
 
@@ -137,6 +139,6 @@ RoboCasa/Franka 的 DINO-WM 仍使用 DINOv2。JEPA-WM 需将 DINOv3 源码放�
 
 源码基于 Meta FAIR 的提交 `13cf1d9c7e476f53c17714d2e0f1dc239a883ce0`。本地入口负责资源路径、空闲 GPU 检查和任务分发，并沿用数据读取、编码器加载和可选绘图的本地兼容处理。CEM 规划器、ViT 预测器和发布的评测 YAML 来自该提交。上游许可为 CC BY-NC 4.0，第三方组件见随附声明。[上游项目](https://github.com/facebookresearch/jepa-wms) · [许可证](LICENSE) · [第三方声明](jepa-wms/THIRD-PARTY-LICENSES.md)
 
-完整基线、96 局配对验证、跨模型与跨环境复测见[实验记录与结论](docs/EXPERIMENTS.md)。研究代码提供[固定任务清单、规划器对照与复现命令](research/cem_interventions/README.md)。
+完整基线、96 局配对验证、跨模型与跨环境复测见[实验记录与结论](docs/archive/EXPERIMENTS.md)。研究代码提供[固定任务清单、规划器对照与复现命令](research/cem_interventions/README.md)。
 
 研究代码提供独立的 Push-T 固定任务入口，可比较完整规划、随机精算和低频动作筛选，并记录相同任务的动作与物理终态。[研究运行说明](research/pusht_recovery/README.md)

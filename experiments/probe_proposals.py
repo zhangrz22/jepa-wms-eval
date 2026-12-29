@@ -11,7 +11,7 @@ import torch
 
 from compare_plans import specs_for
 from app.plan_common.datasets.pusht_dset import PushTDataset
-from experiments.hybrid_planner import HybridCEMAdamPlanner
+from spar.planner import HybridCEMAdamPlanner
 
 
 ROOT = Path(__file__).resolve().parents[1]

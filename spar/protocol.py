@@ -1,4 +1,4 @@
-"""Five-round controls for the 3090 evaluation."""
+"""Resolve the paper and legacy five-round search budgets from shared templates."""
 import json
 from pathlib import Path
 
@@ -7,7 +7,7 @@ def configure(cfg, method, model, *, reach_wall=False):
     paper = method in ("spar", "spar-short")
     width = 300 if paper else {"dino-wm": 300, "jepa-wm": 150}[model]
     preset = "guide_spectral" if reach_wall else f"spectral{width}"
-    spec = json.loads((Path(__file__).resolve().parents[2] / "experiments/configs" / f"{preset}.json").read_text())
+    spec = json.loads((Path(__file__).resolve().parents[1] / "experiments/configs" / f"{preset}.json").read_text())
     spec.update(dtype="fp32", fp8_cem=False, restart_fp8_cem=False)
     if paper:
         # Keep the manuscript protocol distinct from the original 3090 profiles.

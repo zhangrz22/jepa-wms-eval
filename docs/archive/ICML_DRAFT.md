@@ -1,4 +1,4 @@
-> Earlier adaptive study. The Fixed and Hybrid rows belong to different policies. See the [SPAR protocol](../research/optcem/) and [reported results](../paper/).
+> Earlier adaptive study. The Fixed and Hybrid rows belong to different policies. See the [SPAR protocol](../../spar/) and [reported results](../../paper/).
 
 # From Sampling to Refinement: Fast Planning with Frozen Latent World Models
 
@@ -335,13 +335,13 @@ Without hand guidance, Hybrid succeeds in 57/192 episodes (29.69%) versus 60/192
 
 ## Appendix C. Reproducibility
 
-The [evaluation notes](../research/optcem/README.md) describe numerical checks, compilation, and the two five-round controls. The [planner](../experiments/hybrid_planner.py) consumes the [300-candidate](../experiments/configs/spectral300.json) and [150-candidate](../experiments/configs/spectral150.json) configurations with FP32 overrides. The [spectrum diagnostic](../research/adaptive_spectrum/README.md) defines the zero-action gradient probe. In the [paired feedback test](../research/adaptive_spectrum/full96.py), elite innovation power relative to population power is clipped to [0.5, 2], multiplied by the fixed prior, renormalized, and mixed equally with the previous spectrum.
+The [evaluation notes](../../spar/README.md) describe numerical checks, compilation, and the two five-round controls. The [planner](../../spar/planner.py) consumes the [300-candidate](../../experiments/configs/spectral300.json) and [150-candidate](../../experiments/configs/spectral150.json) configurations with FP32 overrides. The [spectrum diagnostic](../../research/adaptive_spectrum/README.md) defines the zero-action gradient probe. In the [paired feedback test](../../research/adaptive_spectrum/full96.py), elite innovation power relative to population power is clipped to [0.5, 2], multiplied by the fixed prior, renormalized, and mixed equally with the previous spectrum.
 
-The [replay instrument](../research/paper/trace.py) records all eleven refinement evaluations, verifies the first two seeds against the last population, and replays four choices per scene. The [analysis](../research/paper/selection.py) uses a fixed bootstrap seed of 2026. The [audit](../research/paper/audit.py) reads completed episode records and checks the trajectory counts. Raw logs and model weights are external to the manuscript. Exact commands and dependencies are in the [artifact instructions](../research/paper/README.md).
+The [replay instrument](../../research/paper/trace.py) records all eleven refinement evaluations, verifies the first two seeds against the last population, and replays four choices per scene. The [analysis](../../research/paper/selection.py) uses a fixed bootstrap seed of 2026. The [audit](../../research/paper/audit.py) reads completed episode records and checks the trajectory counts. Raw logs and model weights are external to the manuscript. Exact commands and dependencies are in the [artifact instructions](../../research/paper/README.md).
 
 ## Appendix D. Additional baselines
 
-**Table D1. Additional baselines.** Each cell gives successes over episodes and per-call P50/P95 in seconds. Original CEM success comes from the historical full evaluation. We measured its latency separately over the first four episodes per setting with the full search budget and the synchronized timer in Section 4.1. This yields four calls per open-loop setting and 28 per feedback setting. The small samples make P95 descriptive only. Historical episode means remain in the [supplement](BASELINE_SUPPLEMENT.md). D and J denote DINO-WM and JEPA-WM.
+**Table D1. Additional baselines.** Each cell gives successes over episodes and per-call P50/P95 in seconds. Original CEM success comes from the historical full evaluation. We measured its latency separately over the first four episodes per setting with the full search budget and the synchronized timer in Section 4.1. This yields four calls per open-loop setting and 28 per feedback setting. The small samples make P95 descriptive only. Historical episode means remain in the [supplement](../BASELINE_SUPPLEMENT.md). D and J denote DINO-WM and JEPA-WM.
 
 | Setting | Original CEM | COSTGRAD | DemoProp-Restrict |
 |---|---:|---:|---:|
@@ -371,4 +371,4 @@ DemoProp-Restrict retrieves 100 demonstration windows using proprioceptive keys,
 | Wall D | 4/51 · 36.59/38.05 | — |
 | Wall J | 2/21 · 104.06/110.47 | — |
 
-The GRASP adaptation uses 500 joint updates of actions and virtual states plus 500 action synchronization updates per plan. Its terminal visual objective omits the proprioceptive penalty. DemoProp-Warm initializes search from demonstrations and is distinct from the retrieval-only variant in Table D1. We report interrupted runs for transparency and draw no full-suite comparison from them. See the [supplementary records](BASELINE_SUPPLEMENT.md) for episode means, call counts, and run identifiers.
+The GRASP adaptation uses 500 joint updates of actions and virtual states plus 500 action synchronization updates per plan. Its terminal visual objective omits the proprioceptive penalty. DemoProp-Warm initializes search from demonstrations and is distinct from the retrieval-only variant in Table D1. We report interrupted runs for transparency and draw no full-suite comparison from them. See the [supplementary records](../BASELINE_SUPPLEMENT.md) for episode means, call counts, and run identifiers.

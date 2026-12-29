@@ -1,4 +1,4 @@
-> 早期研究计划。记录当时的判断和未收齐的结果，最终论文见[数据说明](../paper/)。
+> 早期研究计划。记录当时的判断和未收齐的结果，最终论文见[数据说明](../../paper/)。
 
 # From Sampling to Refinement: Fast Planning with Frozen Latent World Models
 
@@ -33,7 +33,7 @@
 
 ## 当前可核对的数据
 
-2026-12-15 12:49，RTX 3090 FP32。每格为成功局数、单次规划 P50 / P95 秒。空格表示未收齐。此表保留当时的进度。结果更新见[论文汇总](../paper/README.md)。
+2026-12-15 12:49，RTX 3090 FP32。每格为成功局数、单次规划 P50 / P95 秒。空格表示未收齐。此表保留当时的进度。结果更新见[论文汇总](../../paper/README.md)。
 
 | Task | Model | CEM-Opt | + fixed spectrum | Hybrid | Hybrid speedup vs CEM-Opt |
 |---|---|---|---|---|---:|

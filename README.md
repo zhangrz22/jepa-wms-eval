@@ -2,7 +2,7 @@
 
 Planning with frozen latent world models on **Push-T, PointMaze, Wall and MetaWorld Reach-Wall**, using DINO-WM and JEPA-WM. The models stay frozen. SPAR searches for coherent motion with five rounds of temporally correlated proposals, then improves eight action sequences in parallel using gradients through the predictor. It can repeat the search once when progress is small.
 
-[Poster (PDF)](paper/poster.pdf) · [Method and planner options](research/optcem/) · [Reported results](paper/) · [研究历程与未采用方案](docs/RESEARCH_HISTORY.md) · [中文安装与早期实验](README.zh-CN.md)
+[Poster (PDF)](paper/poster.pdf) · [Method and planner options](spar/) · [Reported results](paper/) · [研究历程与未采用方案](docs/RESEARCH_HISTORY.md) · [中文安装与早期实验](README.zh-CN.md)
 
 ![Reported success and geometric mean planning latency for all nine planners](paper/results.svg)
 
@@ -27,7 +27,7 @@ For CPU tests use a separate Python 3.12 environment. The suite exercises the pl
 ```bash
 python -m pip install torch==2.7.0 --index-url https://download.pytorch.org/whl/cpu
 python -m pip install -r requirements-cpu.txt
-OMP_NUM_THREADS=2 python -m pytest -q paper experiments research
+OMP_NUM_THREADS=2 python -m pytest -q spar/tests paper experiments research
 bash jepa-wms/scripts/benchmark.sh wall jepa-wm --planner spar --print-config
 ```
 
@@ -44,17 +44,19 @@ bash jepa-wms/scripts/benchmark.sh metaworld jepa-wm --variant reach-wall --plan
 
 `--smoke` runs one SPAR episode with the full planner budget. The paper profile enables hand feedback on Reach-Wall. Pass `--variant reach-wall --hand-guidance` to the corresponding baselines. Omitting `--planner` selects the released CEM path. The earlier paired runner's `--arms main` is the [adaptive 5090 method](docs/METHOD.md).
 
-Each run writes a local manifest, resolved configuration, per-rank logs for the instrumented planners and aggregate evaluator output. [How to compare runs](research/optcem/#timing-and-records) explains warm-up, replans and timing denominators.
+Each run writes a local manifest, resolved configuration, per-rank logs for the instrumented planners and aggregate evaluator output. [How to compare runs](spar/#timing-and-records) explains warm-up, replans and timing denominators.
 
-## Explore the experiments
+## Repository map
 
-| Question | Evidence |
+| Directory | Where to start |
 |---|---|
-| Which changes cut cost at fixed CEM budget? | [FP32 pilot](research/optcem/PILOT.md) and [supplementary baselines](docs/BASELINE_SUPPLEMENT.md) |
-| What did refinement change on identical searches? | [21-scene analysis](research/paper/) and [selection counts](paper/#what-changed-between-versions) |
-| Does reusing iCEM elites help? | [Algorithm and budgets](research/icem/) and [paired results](results/2026-12-15/) |
-| Is the restart threshold transferable? | [Calibration, held-out tests and mismatches](results/2026-12-15/branches/) |
-| How did the ideas and branches converge? | [Research history, source commits and negative results](docs/RESEARCH_HISTORY.md) |
+| [spar/](spar/) | [Budget and projection](spar/protocol.py) → [spectral sampling](spar/sampling.py) → [search and refinement](spar/planner.py) → [execution and timing](spar/agent.py) |
+| [paper/](paper/) | [Poster](paper/poster.pdf), [reported table](paper/planning-results.csv), [verification](paper/verify.py) and [fresh comparison commands](paper/commands.py) |
+| [jepa-wms/](jepa-wms/) | Upstream models and simulators, [benchmark launcher](jepa-wms/scripts/benchmark.py) and [task configurations](jepa-wms/configs/evals/simu_env_planning/) |
+| [research/](research/) | Alternative planners, ablations and diagnostic studies, grouped by question |
+| [experiments/](experiments/) | Fixed-manifest comparisons, replay and offline analysis |
+| [results/](results/) | Dated archives, raw episode logs, aggregate exports and checksum instructions |
+| [docs/](docs/) | [Setup](docs/SETUP.md), [research history](docs/RESEARCH_HISTORY.md) and [earlier drafts](docs/archive/) |
 
 ## Attribution and use
 

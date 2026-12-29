@@ -1,9 +1,9 @@
-> 历史研究记录。文中的主方法、基线和命令沿用当时的定义。最终 SPAR 设置见[方法说明](../research/optcem/)，版本差异见[研究历程](RESEARCH_HISTORY.md)。
+> 历史研究记录。文中的主方法、基线和命令沿用当时的定义。最终 SPAR 设置见[方法说明](../../spar/)，版本差异见[研究历程](../RESEARCH_HISTORY.md)。
 
 # 无需微调的冻结世界模型规划加速：严格等价算子、10-bit 反向传播精度与盆地校验混合优化
 
 > **代码基线**：`https://github.com/zhangrz22/jepa-wms-eval` · 分支 `liumq` · commit `bf33c7c`（基于未改动上游 `main` `9e09414`，独立审查 `APPROVED`）<br>
-> **复现与详细日志记录**：见 `docs/ADAPTIVE_CEM_BASELINE.md` 与 `experiments/`
+> **复现与详细日志记录**：见 `docs/archive/ADAPTIVE_CEM_BASELINE.md` 与 `experiments/`
 
 ---
 
@@ -56,12 +56,12 @@ $$a^*_{0:H-1} = \arg\min_{a_{0:H-1}} \mathcal{L}\big(\hat{z}_H(a_{0:H-1}), z_{\t
 
 ### 3.1 第一层：严格 0 误差结构重写（Layer 1）
 
-- **`FastDinoWMUnroll`（`experiments/fast_predictor.py`）**：
+- **`FastDinoWMUnroll`（`spar/predictors/dino_wm.py`）**：
   - 在原始维度 `LayerNorm(414/424)` 后对权重与激活执行零填充对齐至 16 的倍数（`414→416`、`424→432`），零数学误差解锁 Tensor Core；
   - 将 2 帧块因果注意力拆解为无 mask 的 `f0 → f0` 与 `f1 → [f0, f1]` 分块 SDPA，激活原生 FlashAttention；
   - 缓存并复用可微的 `h=0 → h=1` 帧 `f0` KV 状态，跳过末层丢弃的 `f0` 计算，且 `h=0` 仅以 `B=1` 编码后广播；
   - 结合 `torch.compile(mode="default")`，单轮 `B=300` 实现 **`1.70x`** 严格等价提速（`560.2 ms → 330.3 ms`），FP32 误差 `2.38e-7`，6 步梯度余弦 **`1.000000`**。
-- **`FastAdaLNUnroll`（`experiments/fast_adaln_predictor.py`）**：
+- **`FastAdaLNUnroll`（`spar/predictors/jepa_wm.py`）**：
   - 将 `head_dim = 25` 零填充至 `32` 并显式锁定 `scale = 25**-0.5 = 0.2`，解锁 FlashAttention；
   - 初始化时在 FP32 预计算 3D RoPE `cos/sin`（严格复现上游 `.repeat(1, 2)` 布局与 `eps=1e-6`）；
   - 将 `adaLN_modulation` 的 `repeat_interleave(256)` 替换为 `(B, T, 1, 400)` 广播；
@@ -72,7 +72,7 @@ $$a^*_{0:H-1} = \arg\min_{a_{0:H-1}} \mathcal{L}\big(\hat{z}_H(a_{0:H-1}), z_{\t
 
 全规划链路（Phase 1 CEM、Phase 2 Adam、平滑验证与平台重启）统一运行在 `torch.amp.autocast("cuda", dtype=torch.float16)` 下，`set_goal`、`LayerNorm` 及末帧 L2 目标保持 FP32。该层零额外代码复杂度，直接提供比 `BF16` 精确 `5–14.5×` 的多步梯度。
 
-### 3.3 第三层：盆地校验混合规划与闭环保护（Layer 3，`experiments/hybrid_planner.py`）
+### 3.3 第三层：盆地校验混合规划与闭环保护（Layer 3，`spar/planner.py`）
 
 1. **阶段 1（精确盆地锁定）**：保持全量 `N=300` 精确 10-bit FP16 CEM，在 `C ∈ [5, 14]` 轮内监控种群收缩与改进率，当 `std_mean <= 0.55` 且 `rel_min_improve <= 0.12` 时交接（避免未接触 T 块时盲目交接给局部梯度）。
 2. **阶段 2（多起点 `triLR` 批量 Adam）**：以 `[CEM_mean]` 与末轮 Top 精英共 `K=8` 条轨迹为起点，在单次批量张量中并行施加三档异质学习率 `[0.020, 0.045, 0.075]` + 余弦退火（`→ 0.1×lr`）执行 `S=10` 步 FP16 BPTT 精修（消除单一高学习率第 1 步过冲弹出窄盆地的问题）。
