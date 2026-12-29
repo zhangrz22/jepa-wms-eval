@@ -1,0 +1,58 @@
+[
+  {
+    "split": "val96_seed1_r8",
+    "model": "dino-wm",
+    "ep_id": 39,
+    "field": "success",
+    "probe": false,
+    "live": true
+  },
+  {
+    "split": "val96_seed1_r8",
+    "model": "dino-wm",
+    "ep_id": 41,
+    "field": "success",
+    "probe": false,
+    "live": true
+  },
+  {
+    "split": "fresh84",
+    "model": "dino-wm",
+    "ep_id": 33,
+    "field": "iter0_min_cost",
+    "probe": 0.5605982542037964,
+    "live": 0.560564398765564
+  },
+  {
+    "split": "fresh84",
+    "model": "jepa-wm",
+    "ep_id": 60,
+    "field": "adam_initial_cost",
+    "probe": 0.08380420506000519,
+    "live": 0.08380421251058578
+  },
+  {
+    "split": "fresh84",
+    "model": "jepa-wm",
+    "ep_id": 61,
+    "field": "iter0_min_cost",
+    "probe": 0.26996803283691406,
+    "live": 0.2699680030345917
+  },
+  {
+    "split": "fresh84",
+    "model": "jepa-wm",
+    "ep_id": 81,
+    "field": "iter0_min_cost",
+    "probe": 0.1753692477941513,
+    "live": 0.1753692328929901
+  },
+  {
+    "split": "fresh84",
+    "model": "jepa-wm",
+    "ep_id": 81,
+    "field": "adam_initial_cost",
+    "probe": 0.08023456484079361,
+    "live": 0.08023455739021301
+  }
+]

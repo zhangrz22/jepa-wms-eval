@@ -11,7 +11,7 @@ from branch_value import MODELS, PUSHT_METHOD, ROOT, SPLITS, calibrate, evaluate
 from restart_gate import features, score
 
 
-def audit_live(root, model, split, rows, frozen):
+def audit_live(root, model, split, rows, frozen, differences=None):
     ref = PUSHT_METHOD[model]
     gate = frozen["rankers"][frozen["chosen"]]["gate"]
     limit = frozen["midpoint"]["limit"]
@@ -30,8 +30,24 @@ def audit_live(root, model, split, rows, frozen):
             assert r[key] == trial[key], (key, trial["ep_id"])
         assert trial["ep_id"] == r["episode"]["ep_id"]
         a, b, c = [trial["results"][k] for k in (ref, "calibrated", "guarded5")]
+        # Compare the three timed arms exactly, even for an independent rerun.
+        for key in ("iter0_min_cost", "cem_best_cost", "elite_handoff", "final_std_mean"):
+            assert a[key] == b[key] == c[key], (model, split, trial["ep_id"], key)
+        assert a["cem_best_cost"] == r["cem_best"]
+        if differences is None:
+            assert a["iter0_min_cost"] == r["first"], (model, split, trial["ep_id"], "iter0_min_cost")
+        else:
+            # Only the calibrated arm records the initial Adam cost.
+            for field, probe, timed in (
+                ("iter0_min_cost", r["first"], a["iter0_min_cost"]),
+                ("adam_initial_cost", r["cuts"][0]["best"], b["adam_initial_cost"]),
+                ("success", outcome(r, 10, original(r)), a["success"]),
+                ("did_restart", original(r), a["did_restart"]),
+            ):
+                if probe != timed:
+                    differences.append(dict(split=split, model=model, ep_id=trial["ep_id"],
+                                            field=field, probe=probe, live=timed))
         for v in (a, b, c):
-            assert v["iter0_min_cost"] == r["first"]
             assert v["cem_iters"] == r["rounds"] + 5 * v["did_restart"]
             early = v is c and c["midpoint_ratio"] < limit
             assert v["adam_steps_run"] == 10 * (1 + v["did_restart"]) - 5 * early
@@ -106,7 +122,10 @@ def diagnose(rows, ratio_gate):
                 retry_p50_s=float(np.median([r["retry_s"] for r in rows])))
 
 
-def report(root, out, replay_only=False):
+def report(root, out, replay_only=False, verify_archive=False):
+    if not __debug__:
+        raise RuntimeError("Audit requires Python assertions")
+    differences = [] if verify_archive else None
     out.mkdir(exist_ok=True, parents=True)
     by_split = {}
     for split in SPLITS:
@@ -136,8 +155,12 @@ def report(root, out, replay_only=False):
             study = evaluate(rows, frozen)
             study["retry_effects"] = diagnose(rows, frozen["rankers"]["ratio"]["gate"])
             if split != "train185" and not replay_only:
-                study["live"] = audit_live(root, m, split, rows, frozen)
+                study["live"] = audit_live(root, m, split, rows, frozen, differences)
             by_split[split][m] = study
+    if verify_archive:
+        expected = json.loads((root / "cross_run_differences.json").read_text())
+        if differences != expected:
+            raise ValueError(f"Cross-run discrepancies differ from the archive: {differences}")
     save(out / "summary.json", by_split)
     with (out / "replay.csv").open("w", newline="") as f:
         writer = csv.writer(f, lineterminator="\n")
@@ -155,6 +178,9 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("root", type=Path)
     p.add_argument("--out", type=Path, required=True)
-    p.add_argument("--replay-only", action="store_true", help="Audit shared-prefix evidence without timing runs")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--replay-only", action="store_true", help="Audit shared-prefix evidence without timing runs")
+    mode.add_argument("--verify-archive", action="store_true",
+                      help="Require the exact archived cross-run discrepancies and verify within-run timing")
     args = p.parse_args()
-    report(args.root, args.out, args.replay_only)
+    report(args.root, args.out, args.replay_only, args.verify_archive)
