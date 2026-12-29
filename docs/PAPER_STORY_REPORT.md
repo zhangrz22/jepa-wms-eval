@@ -1,3 +1,5 @@
+> 历史研究记录。文中的主方法、基线和命令沿用当时的定义。最终 SPAR 设置见[方法说明](../research/optcem/)，版本差异见[研究历程](RESEARCH_HISTORY.md)。
+
 # 无需微调的冻结世界模型规划加速：严格等价算子、10-bit 反向传播精度与盆地校验混合优化
 
 > **代码基线**：`https://github.com/zhangrz22/jepa-wms-eval` · 分支 `liumq` · commit `bf33c7c`（基于未改动上游 `main` `9e09414`，独立审查 `APPROVED`）<br>

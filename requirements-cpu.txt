@@ -1,0 +1,10 @@
+# Offline planning tests, validated with Python 3.12. Install torch from the CPU wheel index first.
+torch==2.7.0
+tensordict==0.8.3
+numpy==2.2.6
+einops==0.8.2
+omegaconf==2.3.1
+PyYAML==6.0.5
+ruamel.yaml==0.19.1
+pytest==9.2.0
+scipy==1.18.1

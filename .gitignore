@@ -6,3 +6,7 @@
 /logs/
 /simulator-assets/
 __pycache__/
+/poster.pdf
+/15_SPAR_Spectral_Planning_with.pdf
+/codl-paper-source.zip
+.pytest_cache/

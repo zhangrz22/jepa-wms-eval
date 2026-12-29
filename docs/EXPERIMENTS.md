@@ -1,3 +1,5 @@
+> 历史研究记录。文中的主方法、基线和命令沿用当时的定义。最终 SPAR 设置见[方法说明](../research/optcem/)，版本差异见[研究历程](RESEARCH_HISTORY.md)。
+
 # 实验记录与结论
 
 ## Push-T × DINO-WM：CEM 轮数消融

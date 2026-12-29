@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="465" viewBox="0 0 1000 465" role="img">
+<title>Reported planning success and latency across eight task–model settings</title>
+<rect width="1000" height="465" rx="14" fill="#f7f9fc"/>
+<g font-family="DejaVu Sans, sans-serif" font-size="16" fill="#20354b">
+<text x="28" y="38" font-size="24" font-weight="700">Planning with frozen world models</text>
+<text x="635" y="36" font-size="17" font-weight="400">4 tasks   /   2 models   /   RTX 3090</text>
+<text x="28" y="80" font-size="16" font-weight="700">Planner</text>
+<text x="190" y="80" font-size="16" font-weight="700">Mean success  ↑</text>
+<text x="600" y="80" font-size="16" font-weight="700">Median time per call  ↓</text>
+<text x="28" y="115" font-size="16" font-weight="700">SPAR</text>
+<rect x="190" y="102" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="190" y="102" width="229.92" height="16" rx="3" fill="#00796b"/>
+<text x="472" y="115" font-size="16" font-weight="700">85.16%</text>
+<rect x="600" y="102" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="600" y="102" width="28.58" height="16" rx="3" fill="#00796b"/>
+<text x="882" y="115" font-size="16" font-weight="700">11.64 s</text>
+<text x="28" y="150" font-size="16" font-weight="400">SpecCEM</text>
+<rect x="190" y="137" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="190" y="137" width="229.92" height="16" rx="3" fill="#55789e"/>
+<text x="472" y="150" font-size="16" font-weight="400">85.16%</text>
+<rect x="600" y="137" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="600" y="137" width="149.49" height="16" rx="3" fill="#55789e"/>
+<text x="882" y="150" font-size="16" font-weight="400">60.90 s</text>
+<text x="28" y="185" font-size="16" font-weight="400">SpecCEM-5</text>
+<rect x="190" y="172" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="190" y="172" width="190.20" height="16" rx="3" fill="#55789e"/>
+<text x="472" y="185" font-size="16" font-weight="400">70.44%</text>
+<rect x="600" y="172" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="600" y="172" width="19.16" height="16" rx="3" fill="#55789e"/>
+<text x="882" y="185" font-size="16" font-weight="400">7.81 s</text>
+<text x="28" y="220" font-size="16" font-weight="400">iCEM</text>
+<rect x="190" y="207" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="190" y="207" width="206.72" height="16" rx="3" fill="#55789e"/>
+<text x="472" y="220" font-size="16" font-weight="400">76.56%</text>
+<rect x="600" y="207" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="600" y="207" width="35.33" height="16" rx="3" fill="#55789e"/>
+<text x="882" y="220" font-size="16" font-weight="400">14.39 s</text>
+<text x="28" y="255" font-size="16" font-weight="400">CEM-Opt</text>
+<rect x="190" y="242" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="190" y="242" width="191.25" height="16" rx="3" fill="#55789e"/>
+<text x="472" y="255" font-size="16" font-weight="400">70.83%</text>
+<rect x="600" y="242" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="600" y="242" width="150.01" height="16" rx="3" fill="#55789e"/>
+<text x="882" y="255" font-size="16" font-weight="400">61.11 s</text>
+<text x="28" y="290" font-size="16" font-weight="400">Original CEM</text>
+<rect x="190" y="277" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="190" y="277" width="190.90" height="16" rx="3" fill="#55789e"/>
+<text x="472" y="290" font-size="16" font-weight="400">70.70%</text>
+<rect x="600" y="277" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="600" y="277" width="268.72" height="16" rx="3" fill="#55789e"/>
+<text x="882" y="290" font-size="16" font-weight="400">109.48 s</text>
+<text x="28" y="325" font-size="16" font-weight="400">MPPI</text>
+<rect x="190" y="312" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="190" y="312" width="174.73" height="16" rx="3" fill="#55789e"/>
+<text x="472" y="325" font-size="16" font-weight="400">64.71%</text>
+<rect x="600" y="312" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="600" y="312" width="150.43" height="16" rx="3" fill="#55789e"/>
+<text x="882" y="325" font-size="16" font-weight="400">61.29 s</text>
+<text x="28" y="360" font-size="16" font-weight="400">GradCEM</text>
+<rect x="190" y="347" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="190" y="347" width="116.02" height="16" rx="3" fill="#55789e"/>
+<text x="472" y="360" font-size="16" font-weight="400">42.97%</text>
+<rect x="600" y="347" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="600" y="347" width="54.78" height="16" rx="3" fill="#55789e"/>
+<text x="882" y="360" font-size="16" font-weight="400">22.32 s</text>
+<text x="28" y="395" font-size="16" font-weight="400">COSTGRAD</text>
+<rect x="190" y="382" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="190" y="382" width="126.91" height="16" rx="3" fill="#55789e"/>
+<text x="472" y="395" font-size="16" font-weight="400">47.01%</text>
+<rect x="600" y="382" width="270.00" height="16" rx="3" fill="#e1e8f1"/>
+<rect x="600" y="382" width="109.01" height="16" rx="3" fill="#55789e"/>
+<text x="882" y="395" font-size="16" font-weight="400">44.41 s</text>
+<text x="28" y="427" font-size="15" font-weight="400">Each setting has equal weight. Latency is the geometric mean of the eight per-setting medians.</text>
+<text x="28" y="449" font-size="15" font-weight="400">Original CEM open-loop latency uses four timed calls per setting. Success uses all 96 episodes.</text>
+</g>
+</svg>

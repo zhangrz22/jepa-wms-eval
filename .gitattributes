@@ -7,3 +7,4 @@
 /results/2026-12-14/evidence/** -text
 /results/2026-12-14/provenance.json -text
 /results/2026-12-14/*.csv -text whitespace=cr-at-eol
+/paper/planning-results.csv -text whitespace=cr-at-eol
