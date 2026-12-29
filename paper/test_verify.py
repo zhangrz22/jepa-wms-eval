@@ -11,6 +11,9 @@ class PaperSummaryTests(unittest.TestCase):
         with verify.CSV.open(encoding="utf-8", newline="") as src:
             self.rows = list(csv.DictReader(src))
 
+    def test_poster_matches_original(self):
+        verify.check_sha(verify.POSTER.read_bytes(), verify.SOURCE_SHA["poster.pdf"], "poster.pdf")
+
     def test_readme_figure(self):
         from paper.figure import render
         self.assertEqual(verify.CSV.with_name("results.svg").read_text(encoding="utf-8"), render())

@@ -1,4 +1,6 @@
-# SPAR · Reported results and provenance
+# SPAR · Poster and reported results
+
+[View the original poster (PDF, 2.9 MB)](poster.pdf) · [Download the table](planning-results.csv) · [Check the numbers](#recompute-the-aggregates)
 
 The [summary CSV](planning-results.csv) preserves the 3090 results as supplied, including the timing sample sizes. Its 72 rows cover nine planners and eight task–predictor pairs. The counts, rates and times match Tables 1, 2 and 4 in both manuscript versions. This check establishes the arithmetic and the identity of the source data. The available materials lack the per-call logs needed to verify which planner produced each cell.
 
@@ -11,7 +13,7 @@ python paper/verify.py
 python -m unittest paper.test_verify
 ```
 
-The [verifier](verify.py) checks the CSV digest, unique keys, episode and timing denominators, Table 4 counts, rounded averages and reported speedups. It also prints the implied speedups for the ablations. To compare privately held originals, run `python paper/verify.py --sources "$SOURCE_DIR"` with all three original files in that directory. This optional step checks the three SHA-256 digests and compares the ZIP member with the checked-in CSV byte for byte.
+The [verifier](verify.py) checks the poster and CSV digests, unique keys, episode and timing denominators, Table 4 counts, rounded averages and reported speedups. It also prints the implied speedups for the ablations. To compare privately held originals, run `python paper/verify.py --sources "$SOURCE_DIR"` with all three original files in that directory. This optional step checks the three SHA-256 digests and compares the ZIP member with the checked-in CSV byte for byte.
 
 | Reported planner | Successes | Macro success | Time per call¹ | Ratio vs. CEM-Opt |
 |---|---:|---:|---:|---:|
@@ -30,7 +32,7 @@ The [verifier](verify.py) checks the CSV digest, unique keys, episode and timing
 
 ## What changed between versions
 
-The source archive contains an earlier manuscript. The standalone submission revises the figures and the 21-scene Push-T analysis. Its Table 3 stops **before** neighborhood selection. The poster summarizes six main planners, omits COSTGRAD, and includes the four ablation rows. Both manuscripts carry a distribution notice. The poster identifies the authors. The originals remain outside this snapshot.
+The source archive contains an earlier manuscript. The standalone submission revises the figures and the 21-scene Push-T analysis. Its Table 3 stops **before** neighborhood selection. The poster summarizes six main planners, omits COSTGRAD, and includes the four ablation rows. The poster is included in its original form. The two manuscripts carry a distribution notice and remain outside the repository, along with the source bundle.
 
 | Decision on the same search, restarts disabled | Success | Source |
 |---|---:|---|

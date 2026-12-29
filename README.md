@@ -2,7 +2,7 @@
 
 Planning with frozen latent world models on **Push-T, PointMaze, Wall and MetaWorld Reach-Wall**, using DINO-WM and JEPA-WM. The models stay frozen. SPAR searches for coherent motion with five rounds of temporally correlated proposals, then improves eight action sequences in parallel using gradients through the predictor. It can repeat the search once when progress is small.
 
-[Method and planner options](research/optcem/) · [Reported results](paper/) · [研究历程与未采用方案](docs/RESEARCH_HISTORY.md) · [中文安装与早期实验](README.zh-CN.md)
+[Poster (PDF)](paper/poster.pdf) · [Method and planner options](research/optcem/) · [Reported results](paper/) · [研究历程与未采用方案](docs/RESEARCH_HISTORY.md) · [中文安装与早期实验](README.zh-CN.md)
 
 ![Reported success and geometric mean planning latency for all nine planners](paper/results.svg)
 
@@ -58,4 +58,4 @@ Each run writes a local manifest, resolved configuration, per-rank logs for the 
 
 ## Attribution and use
 
-Built on [Meta FAIR JEPA-WMs](https://github.com/facebookresearch/jepa-wms/tree/13cf1d9c7e476f53c17714d2e0f1dc239a883ce0). Local changes include the evaluator, planner implementations, predictor paths and experiment tooling. See [LICENSE](LICENSE) (CC BY-NC 4.0, noncommercial), [upstream license](jepa-wms/LICENSE) and [third-party notices](jepa-wms/THIRD-PARTY-LICENSES.md). Obtain external assets under their respective terms. The manuscript, source bundle and poster remain outside this tree.
+Built on [Meta FAIR JEPA-WMs](https://github.com/facebookresearch/jepa-wms/tree/13cf1d9c7e476f53c17714d2e0f1dc239a883ce0). Local changes include the evaluator, planner implementations, predictor paths and experiment tooling. See [LICENSE](LICENSE) (CC BY-NC 4.0, noncommercial), [upstream license](jepa-wms/LICENSE) and [third-party notices](jepa-wms/THIRD-PARTY-LICENSES.md). Obtain external assets under their respective terms. The poster is included with permission. The manuscript and source bundle remain outside this tree.

@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 
 CSV = Path(__file__).with_name("planning-results.csv")
+POSTER = CSV.with_name("poster.pdf")
 CSV_SHA = "26fc876c63405aedbdf3e7e501538d1a14ab85e42b96f9ea56b57b9a150c0a4a"
 SOURCE_SHA = {
     "15_SPAR_Spectral_Planning_with.pdf": "9a50d9bb7dd0343ed91e8025b50f84d22198b6091fdf8aa0e4dbea737925f3bc",
@@ -95,6 +96,7 @@ def main():
     try:
         data = CSV.read_bytes()
         check_sha(data, CSV_SHA, CSV.name)
+        check_sha(POSTER.read_bytes(), SOURCE_SHA[POSTER.name], POSTER.name)
         if args.sources:
             check_sources(args.sources, data)
         stats = summarize(csv.DictReader(io.StringIO(data.decode("utf-8"))))
@@ -103,7 +105,7 @@ def main():
 
     if args.sources:
         print("All three source digests and the archived CSV match.")
-    print("72 planner-setting rows verified. Original CEM open-loop timing uses 4 calls per setting.")
+    print("Poster and 72 planner-setting rows verified. Original CEM open-loop timing uses 4 calls per setting.")
     print(f"{'Method':13} {'Wins':>8} {'Macro %':>9} {'GM(s)':>9} {'vs CEM':>9} {'vs Opt':>9}")
     for name, (wins, total, rate, time) in stats.items():
         base = stats["Original CEM"][3] / time
