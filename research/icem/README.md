@@ -6,6 +6,8 @@
 
 本仓库从 `research/icem` 的 `b2a8fa2` 引入[规划器](../../jepa-wms/evals/simu_env_planning/planning/planning/icem.py)、[参数](planner.yaml)、入口和测试。调度沿用仓库的空卡检查。旧日志中的 `fixed16`、`reuse12` 和 `spectrum` 是早期 Push-T 实验，不能当作这份实现的结果。
 
+[独立评测的四种预算](profiles.md) 包括早期 3090 报告使用的 balanced。
+
 ## 两个入口
 
 - 运行 `"$JEPAWM_PYTHON" jepa-wms/scripts/benchmark.py pusht dino-wm --planner icem` 使用发布模型与 iCEM。省略 `--planner` 时仍运行 CEM。

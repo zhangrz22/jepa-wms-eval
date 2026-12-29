@@ -216,7 +216,7 @@ class VideoWM(nn.Module):
         else:
             action = self.action_encoder(a)
         if self.action_conditioning == "feature":
-            action = repeat(action, "b t 1 a -> b t f a", f=self.grid_size**2)
+            action = repeat(action, "b t 1 a -> b t f a", f=getattr(self.predictor, "active_count", self.grid_size**2))
         return action
 
     def encode_proprio(self, proprio):
@@ -314,7 +314,7 @@ class VideoWM(nn.Module):
             B, T, action_tokens, D = action_features.shape
         if self.pred_type == "dino_wm":
             video_features = rearrange(
-                video_features, "b t v h w d -> b t (v h w) d", h=self.grid_size, w=self.grid_size
+                video_features, "b t v h w d -> b t (v h w) d", h=H, w=W
             )
             features = self.concat_obs_act(video_features, action_features, proprio_features)
             features = rearrange(features, "b t p d -> b (t p) d")
@@ -332,7 +332,7 @@ class VideoWM(nn.Module):
             else:
                 pred_proprio_features = None
             pred_video_features = rearrange(
-                pred_video_features, "b t (v h w) d -> b t v h w d", h=self.grid_size, w=self.grid_size
+                pred_video_features, "b t (v h w) d -> b t v h w d", h=H, w=W
             )
         elif self.pred_type == "vjepa2_ac":
             pred_video_features, pred_action_features, pred_proprio_features = self.predictor(
@@ -341,7 +341,7 @@ class VideoWM(nn.Module):
                 proprio_features if proprio_features is not None else None,
             )
             pred_video_features = rearrange(
-                pred_video_features, "b (t v h w) d -> b t v h w d", h=self.grid_size, w=self.grid_size, v=1
+                pred_video_features, "b (t v h w) d -> b t v h w d", h=H, w=W, v=1
             )
         elif self.pred_type == "AdaLN":
             pred_video_features, pred_action_features, pred_proprio_features = self.predictor(
@@ -350,7 +350,7 @@ class VideoWM(nn.Module):
                 proprio_features,
             )
             pred_video_features = rearrange(
-                pred_video_features, "b t (v h w) d -> b t v h w d", h=self.grid_size, w=self.grid_size, v=1
+                pred_video_features, "b t (v h w) d -> b t v h w d", h=H, w=W, v=1
             )
         else:
             raise ValueError(f"self.pred_type should be in ['dino_wm', 'vjepa2_ac', 'AdaLN']")

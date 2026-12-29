@@ -190,12 +190,23 @@ def main_distributed_episodes_eval(cfg: dict, model=None, dset=None, preprocesso
     # Build Logger, Agent, and start the evaluation loop
     logger = Logger(cfg)
 
-    agent = GC_Agent(cfg, model, dset=dset, preprocessor=preprocessor)
+    agent_type = GC_Agent
+    if cfg.get("optcem"):
+        from research.optcem.agent import LocalAgent as agent_type
+    elif cfg.get("adaptive"):
+        from research.adaptive3090.agent import LocalAgent as agent_type
+    agent = agent_type(cfg, model, dset=dset, preprocessor=preprocessor)
     cfg.task_indices, cfg.episodes_per_task = compute_task_distribution(cfg)
     log.info(f"Rank {cfg.rank}: \n {cfg.task_indices=} \n {cfg.episodes_per_task=}")
     # The multitask wrapper allows to iterate over the task-specific envs
     env = make_env(cfg)
     evaluator = PlanEvaluator(cfg, agent)
+    if cfg.get("token_eval", {}).get("audit_ranks"):
+        agent.model.requires_grad_(False)
+        for task_idx, episodes in zip(cfg.task_indices, cfg.episodes_per_task):
+            for ep in episodes:
+                evaluator.eval(cfg, agent, env, task_idx=task_idx, ep=ep)
+        return
     results = dict()
     processed_episodes = set()
     for task_pos, (task_idx, episodes) in enumerate(zip(cfg.task_indices, cfg.episodes_per_task)):
@@ -252,7 +263,12 @@ def main_distributed_episodes_eval(cfg: dict, model=None, dset=None, preprocesso
                 continue  # Skip duplicate dummy episodes logging
             processed_episodes.add((task_idx, ep))
             ep_rewards.append(ep_reward)
-            if cfg.planner.planner_name == "icem":
+            if cfg.get("token_eval"):
+                from .planning.costgrad import record
+                record(agent, episode=int(ep), task=int(task_idx), success=float(success),
+                       seconds=episode_end_time - episode_start_time)
+            if (cfg.get("optcem") or cfg.get("adaptive") or cfg.get("demo")
+                    or cfg.planner.planner_name in ("grasp", "icem")):
                 agent.record(episode=int(ep), success=float(success), seconds=episode_end_time - episode_start_time)
             ep_successes.append(success)
             ep_expert_successes.append(expert_success)

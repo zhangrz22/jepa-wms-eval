@@ -94,7 +94,7 @@ class FWAdaLNBlock(nn.Module):
             B, N, D
         """
         shift_msa, scale_msa, gate_msa, shift_mlp, scale_mlp, gate_mlp = (
-            self.adaLN_modulation(z).repeat_interleave((self.grid_size**2 + cond_tokens), dim=1).chunk(6, dim=2)
+            self.adaLN_modulation(z).repeat_interleave((x.size(1) // z.size(1)), dim=1).chunk(6, dim=2)
         )
         if isinstance(self.attn, RoPEAttention):
             y = self.attn(
@@ -345,6 +345,11 @@ class VisionTransformerAdaLN(nn.Module):
             else None
         )
 
+        positions = getattr(self, "active_positions", None)
+        if positions is not None:
+            positions = positions[:, :T * N]
+            if self.attn_mask is not None:
+                attn_mask = self.active_mask[:T * N, :T * N]
         # Fwd prop
         for i, blk in enumerate(self.predictor_blocks):
             if self.use_activation_checkpointing:
@@ -352,7 +357,7 @@ class VisionTransformerAdaLN(nn.Module):
                     blk,
                     x,
                     z,
-                    None,
+                    positions,
                     attn_mask,
                     T=T,
                     H_patches=self.grid_height,
@@ -364,7 +369,7 @@ class VisionTransformerAdaLN(nn.Module):
                 x = blk(
                     x,
                     z,
-                    mask=None,
+                    mask=positions,
                     attn_mask=attn_mask,
                     T=T,
                     H_patches=self.grid_height,
@@ -378,10 +383,10 @@ class VisionTransformerAdaLN(nn.Module):
                 x = x.view(B, T, self.cond_tokens + self.grid_height * self.grid_width, D)  # [B, T, K+H*W, D]
                 x, proprio_features = x[:, :, self.cond_tokens :, :], x[:, :, : self.cond_tokens, :]
             elif self.proprio_encoding == "feature":
-                x = x.view(B, T, self.grid_height * self.grid_width, self.predictor_total_embed_dim)
+                x = x.view(B, T, N, self.predictor_total_embed_dim)
                 x, proprio_features = x[:, :, :, : -self.proprio_emb_dim], x[:, :, :, -self.proprio_emb_dim :]
         else:
-            x = x.view(B, T, self.grid_height * self.grid_width, self.predictor_total_embed_dim)
+            x = x.view(B, T, N, self.predictor_total_embed_dim)
             proprio_features = None
 
         x = self.predictor_proj(x)

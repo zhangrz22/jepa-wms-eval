@@ -9,6 +9,8 @@ import numpy as np
 import torch
 
 import paired_eval as ev
+from evals.simu_env_planning.envs.init import make_env
+from evals.utils import make_datasets
 from manifests import main96_manifest, train_dataset, train185_manifest
 from research.pusht_recovery.run import digest, prepare_task
 
@@ -25,11 +27,11 @@ def main():
     os.chdir(ev.REPO_ROOT / "jepa-wms")
     data = ev.benchmark.config_for("pusht", "dino-wm")
     mk = data["model_kwargs"]
-    ds, prep = ev.make_datasets(mk["data"], mk["data_aug"], world_size=1, rank=0)
+    ds, prep = make_datasets(mk["data"], mk["data_aug"], world_size=1, rank=0)
     cfg = ev.parse_cfg(ev.OmegaConf.create(dict(data, work_dir=".")))
     cfg.frameskip = mk["data"]["custom"]["frameskip"]
     cfg.rank, cfg.world_size, cfg.device = 0, 1, "cpu"
-    env = ev.make_env(cfg)
+    env = make_env(cfg)
     if args.train185:
         train = train_dataset(prep)
         episodes = train185_manifest(train, ds)

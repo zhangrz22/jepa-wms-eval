@@ -126,6 +126,13 @@ class HybridCEMAdamPlanner(CEMPlanner):
                 raise ValueError("spectral sampling requires unshared physical actions")
             # Use the same innovations as the independent control at equal width.
             raw = torch.randn(length, count, self.action_dim, device=device, generator=self.local_generator)
+            if self.exp_cfg.get("elite_spectrum"):
+                from research.adaptive_spectrum.spectrum import sample
+                if frames != 5:
+                    raise ValueError("Elite feedback requires five physical steps per action")
+                self._innovations = raw
+                if self._feedback_power is not None:
+                    return sample(raw, self._feedback_power)
             physical = raw.transpose(0, 1).reshape(count, length * frames, -1)
             return temporal_noise(physical).reshape(count, length, self.action_dim).transpose(0, 1)
         noise = torch.randn(length, count, self.action_dim // repeat,
@@ -139,12 +146,24 @@ class HybridCEMAdamPlanner(CEMPlanner):
             return ((z + (math.sqrt(block + 1) - 1) * shared) / math.sqrt(2)).view_as(noise)
         return noise.repeat(1, 1, repeat) if repeat > 1 else noise
 
+    def _update_spectrum(self, scores, k):
+        from research.adaptive_spectrum.elite import update
+        from research.adaptive_spectrum.spectrum import prior
+
+        power = self._feedback_power
+        if power is None:
+            power = prior(self._innovations.shape[0] * 5, scores.device)
+        self._feedback_power = update(self._innovations, scores.flatten(), power, k)
+        self._feedback_count += 1
+
     def _clip_max_norms_(self, actions: torch.Tensor):
+        if getattr(self, "action_bounds", None) is not None:
+            actions.clamp_(*self.action_bounds)
         if self.max_norms is not None:
             T = actions.shape[0]
             for h in range(T):
                 for dims, maxnorm in zip(self.max_norm_dims, self.max_norms):
-                    actions[h, :, dims].clamp_(min=-maxnorm, max=maxnorm)
+                    actions[h, :, dims] = actions[h, :, dims].clamp(min=-maxnorm, max=maxnorm)
 
     def _build_adam_starts_and_lrs(
         self,
@@ -379,6 +398,9 @@ class HybridCEMAdamPlanner(CEMPlanner):
         cem_iters_run = 0
         prev_cem_best = float("inf")
         iter0_min_cost = None
+        self._feedback_power = None
+        self._feedback_count = 0
+        feedback = cfg.get("elite_spectrum", False)
 
         # === Phase 1: Basin-Preserving CEM (fixed or adaptive handoff) ===
         t_cem0 = time.perf_counter()
@@ -390,6 +412,8 @@ class HybridCEMAdamPlanner(CEMPlanner):
                 n_cur = int(post_samples) if reduced else cem_samples
                 keep = int(cfg.get("cem_post_iter_elites", cem_elites)) if reduced else cem_elites
                 reuse = int(keep * reuse_fraction)
+                if feedback and itr:
+                    self._update_spectrum(last_costs, cem_elites)
                 actions = mean.unsqueeze(1) + std.unsqueeze(1) * self._cem_noise(
                     plan_length, n_cur, device
                 )
@@ -780,7 +804,10 @@ class HybridCEMAdamPlanner(CEMPlanner):
                         else self._autocast_ctx()
                     )
                     with torch.no_grad(), rst_ctx:
+                        self._feedback_power = None
                         for r_itr in range(r_cem_iters):
+                            if feedback and r_itr:
+                                self._update_spectrum(r_c, cem_elites)
                             r_acts = r_mean.unsqueeze(1) + r_std.unsqueeze(1) * self._cem_noise(
                                 plan_length, cem_samples, device
                             )
@@ -896,6 +923,7 @@ class HybridCEMAdamPlanner(CEMPlanner):
         self.last_plan_meta = {
             "iters_run": cem_iters_run + adam_steps_run,
             "cem_iters": cem_iters_run,
+            "feedback_updates": self._feedback_count,
             "cem_action_repeat": int(cfg.get("cem_action_repeat", 1)),
             "cem_correlated_block": int(cfg.get("cem_correlated_block", 1)),
             "cem_elites": cem_elites,

@@ -1,6 +1,8 @@
-"""Run the released JEPA-WMs planning configurations on local RTX 3090s."""
+"""Run the released JEPA-WMs planning configurations on idle local GPUs."""
 import argparse
 import importlib
+import importlib.metadata
+import json
 import os
 import subprocess
 import sys
@@ -10,6 +12,7 @@ from pathlib import Path
 import yaml
 
 from pusht_gpu_utils import BASE, probe
+from planner_options import add_options, configure_planner
 
 ROOT = BASE / "jepa-wms"
 CONFIGS = ROOT / "configs/evals/simu_env_planning"
@@ -89,10 +92,10 @@ def check_requirements(dataset, cfg):
 def select_devices(count):
     allowed = os.environ.get("CUDA_VISIBLE_DEVICES")
     visible = None if allowed is None else allowed.split(",")
-    cards = [g for g in probe()["gpus"] if g["idle"] and g["name"].endswith("RTX 3090")
+    cards = [g for g in probe()["gpus"] if g["idle"]
              and (visible is None or str(g["index"]) in visible or g["uuid"] in visible)]
     if len(cards) < count:
-        raise ValueError(f"Requested {count} idle RTX 3090 GPUs, found {len(cards)}")
+        raise ValueError(f"Requested {count} idle GPUs, found {len(cards)}")
     return cards[:count]
 
 
@@ -104,6 +107,7 @@ def worker(rank, devices, filename, port):
     # Each child owns one visible card, including when launched inside a scheduler shell.
     os.environ.update(RANK=str(rank), WORLD_SIZE=str(len(devices)), LOCAL_RANK="0")
     os.environ.pop("SLURM_LOCALID", None)
+    sys.path.insert(0, str(BASE))
     sys.path.insert(0, str(ROOT))
     from evals.main import parser, process_main
     from src.utils.distributed import init_distributed
@@ -116,15 +120,32 @@ def worker(rank, devices, filename, port):
         dist.destroy_process_group()
 
 
+def record_run(folder, args, devices):
+    """Keep enough context to separate new measurements from historical summaries."""
+    def git(*options):
+        try:
+            return subprocess.check_output(["git", "-C", str(BASE), *options],
+                                           text=True, stderr=subprocess.DEVNULL).strip()
+        except (OSError, subprocess.CalledProcessError):
+            return None
+
+    status = git("status", "--porcelain", "--untracked-files=no")
+    info = dict(commit=git("rev-parse", "HEAD"), tracked_changes=None if status is None else bool(status),
+                options=vars(args), gpu_models=[d["name"] for d in devices],
+                python=sys.version.split()[0], torch=importlib.metadata.version("torch"))
+    (folder / "run.json").write_text(json.dumps(info, indent=2, sort_keys=True) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", choices=ENVIRONMENTS)
     parser.add_argument("model", choices=["dino-wm", "jepa-wm", "vj2ac", "vj2ac_oss"])
     parser.add_argument("--check", action="store_true", help="check local requirements and idle GPUs, then exit")
-    parser.add_argument("--smoke", action="store_true", help="single-GPU quick_debug integration run")
+    parser.add_argument("--smoke", action="store_true", help="single-GPU, one-episode integration run")
     parser.add_argument("--variant", help="run one released task variant")
     parser.add_argument("--gpus", type=int, default=1)
-    parser.add_argument("--planner", choices=["cem", "icem"], default="cem")
+    parser.add_argument("--print-config", action="store_true", help="show resolved YAML without GPUs or assets")
+    add_options(parser)
     args = parser.parse_args()
     if args.gpus < 1:
         parser.error("--gpus must be positive")
@@ -138,36 +159,34 @@ def main():
     os.chdir(ROOT)
     try:
         cfg = config_for(args.dataset, args.model)
+        configure_planner(cfg, args, parser)
+        from evals.simu_env_planning.run_eval_grid import ENV_PRESETS
+        preset = ENV_PRESETS[{"franka": "droid", "pointmaze": "maze"}.get(args.dataset, args.dataset)]
+        variants = [v for v in preset["variants"] if not args.variant or v[0] == args.variant]
+        if not variants:
+            parser.error(f"Unknown variant {args.variant} for {args.dataset}")
+        if args.print_config:
+            for variant in variants:
+                preset["apply_variant"](cfg, variant)
+                print(yaml.safe_dump(dict(cfg, tag=variant[0]), sort_keys=False, explicit_start=True))
+            return
         check_requirements(args.dataset, cfg)
         devices = select_devices(args.gpus)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Preflight failed: {exc}\n")
-    if args.planner == "icem":
-        if args.dataset in ("robocasa", "franka"):
-            parser.error("ICEM supports the single-view DINO-WM and JEPA-WM benchmarks")
-        cfg["planner"].update(yaml.safe_load((BASE / "research/icem/planner.yaml").read_text()))
-
     if args.check:
         print(f"Local requirements found; idle GPUs: {devices}")
         return
-    if args.smoke:
-        cfg["meta"]["quick_debug"] = True
     folder = Path(os.environ["JEPAWM_LOGS"]) / args.dataset / args.model / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     if args.smoke:
         folder = folder.with_name(folder.name + "-smoke")
     folder.mkdir(parents=True)
+    record_run(folder, args, devices)
     cfg.update(folder=str(folder), tasks_per_node=args.gpus, tag="evaluation")
-    from evals.simu_env_planning.run_eval_grid import ENV_PRESETS
     from torch.multiprocessing import spawn
     from src.utils.distributed import get_free_port
 
-    preset = ENV_PRESETS[{"franka": "droid", "pointmaze": "maze"}.get(args.dataset, args.dataset)]
     print(f"GPUs {devices}, results {folder}", flush=True)
-    variants = preset["variants"]
-    if args.variant:
-        variants = [v for v in variants if v[0] == args.variant]
-        if not variants:
-            parser.error(f"Unknown variant {args.variant} for {args.dataset}")
     for index, variant in enumerate(variants):
         if index:
             devices = select_devices(args.gpus)
@@ -181,5 +200,6 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(BASE))
     sys.path.insert(0, str(ROOT))
     main()

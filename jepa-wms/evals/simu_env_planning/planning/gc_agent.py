@@ -4,6 +4,11 @@
 # The below code is inspired from TD-MPC2 https://github.com/nicklashansen/tdmpc2
 # licensed under the MIT License
 
+import json
+import os
+import time
+from pathlib import Path
+
 import torch
 
 from evals.simu_env_planning.planning.planning.objectives import (
@@ -31,7 +36,7 @@ class GC_Agent:
 
     def __init__(self, cfg, model, dset=None, preprocessor=None):
         self.cfg = cfg
-        self.device = torch.device("cuda", index=0)
+        self.device = torch.device("cpu" if str(getattr(cfg, "device", None)) == "cpu" else "cuda:0")
         logger.info("🏗️  Initializing GC_Agent with WorldModel")
         self.model = model
         self.dset = dset
@@ -40,12 +45,21 @@ class GC_Agent:
                 self.dset.frames_per_clip = cfg.frameskip * cfg.task_specification.goal_H + 1
         self.preprocessor = preprocessor
         self.local_generator = torch.Generator(device="cpu")
-        self.local_gpu_generator = torch.Generator(device="cuda:0")
+        self.local_gpu_generator = torch.Generator(device=self.device)
         self.local_generator.manual_seed(cfg.local_seed)
         self.local_gpu_generator.manual_seed(cfg.local_seed)
 
         self.model.eval()
         self.goal_state = None
+        self.demo = cfg.get("demo")
+        self.token_eval = cfg.get("token_eval")
+        if self.demo and self.token_eval:
+            raise ValueError("DemoProp and token selection are separate baselines")
+        if (self.demo or self.token_eval) and cfg.planner.planner_name != "cem":
+            raise ValueError("DemoProp and token selection require CEM")
+        if self.demo in ("restrict", "warm", "warm5", "average"):
+            from .demoprop import DemoIndex
+            self.index = DemoIndex(self.device, cfg.task_specification.task, dset)
         self._prev_losses = None
         # --------
         if self.cfg.planner.planner_name == "nevergrad":
@@ -57,6 +71,9 @@ class GC_Agent:
             )
         elif self.cfg.planner.planner_name == "icem":
             self.planner = self.make_icem_planner()
+        elif self.cfg.planner.planner_name == "grasp":
+            from .planning.grasp import GRASPPlanner
+            self.planner = GRASPPlanner(self.model, self.cfg.planner, self.local_gpu_generator)
         elif self.cfg.planner.planner_name == "cem":
             self.planner = CEMPlanner(
                 unroll=self.model.unroll,
@@ -120,7 +137,17 @@ class GC_Agent:
         assert goal_state is not None, "Goal state must be set first for gc agent."
         if self.cfg.planner.planner_name == "icem":
             self.planner.reset()
+        self.guide_reach = (
+            self.cfg.planner.planner_name == "icem"
+            and self.cfg.get("hand_guidance", os.getenv("JEPA_REACH_GUIDE") == "1")
+        ) or bool(self.token_eval and self.token_eval.get("hand_guidance"))
+        if self.guide_reach:
+            if self.cfg.task_specification.task != "mw-reach-wall":
+                raise ValueError("Reach guidance requires mw-reach-wall")
+            self.hand_target = goal_state["proprio"]
+            self.initial_distance = None
         self.goal_state = goal_state.unsqueeze(0)
+        # Keep the upstream goal encoding for post-episode diagnostics.
         self.goal_state_enc = self.model.encode(self.goal_state, act=False).detach()
         if self.cfg.planner.planning_objective.objective_type == "L2":
             # Careful: unsqueeze applies to TensorDicts
@@ -187,29 +214,90 @@ class GC_Agent:
         Returns:
                 torch.Tensor: Action to take in the environment.
         """
+        raw_obs = obs
         if self.cfg.task_specification.obs == "rgb":
             obs = obs.to(self.device, non_blocking=True).unsqueeze(0)
         elif self.cfg.task_specification.obs == "rgb_state":
             obs = obs.to(self.device, non_blocking=True).unsqueeze(0)
-        if self.cfg.planner.planner_name == "icem":
-            import time
-            torch.cuda.synchronize()
-            torch.cuda.reset_peak_memory_stats()
+        if self.token_eval:
+            from .costgrad import timed_plan
+            return timed_plan(self, obs, steps_left, raw_obs)
+        if self.cfg.planner.planner_name in ("icem", "grasp") or self.demo:
+            if self.device.type == "cuda":
+                torch.cuda.synchronize()
+                torch.cuda.reset_peak_memory_stats()
             start = time.perf_counter()
+        if self.demo == "average":
+            proposals = self.index.retrieve(obs["proprio"], self.goal_state["proprio"], count=30)
+            n = min(self.planner.num_act_stepped, steps_left or self.planner.horizon)
+            result = proposals.mean(dim=1)[:n].cpu()
+            if self.device.type == "cuda":
+                torch.cuda.synchronize()
+            elapsed = time.perf_counter() - start
+            if not torch.isfinite(result).all():
+                raise ValueError("Nonfinite average")
+            self._prev_losses = self._prev_elite_losses_mean = self._prev_elite_losses_std = None
+            self._prev_pred_frames_over_iterations = self._predicted_best_encs_over_iterations = None
+            self.record(plan_s=elapsed, method=self.demo, model_calls=0)
+            return result
+        if self.demo and self.demo != "reference":
+            self.planner.proposals = self.index.retrieve(obs["proprio"], self.goal_state["proprio"])
+            self.planner.restrict = self.demo == "restrict"
         z = self.model.encode(obs, act=True)
         a = self.plan(
             z,
             steps_left=steps_left,
         )
         result = a.cpu()
-        if self.cfg.planner.planner_name == "icem":
-            torch.cuda.synchronize()
-            self.record(plan_s=time.perf_counter() - start, peak_bytes=torch.cuda.max_memory_allocated(),
-                        counts=self.planner.counts, best_cost=float(self._prev_losses[-1].item()))
+        if self.demo:
+            if self.device.type == "cuda":
+                torch.cuda.synchronize()
+            elapsed = time.perf_counter() - start
+            if not torch.isfinite(result).all():
+                raise ValueError("Nonfinite action")
+            self.record(plan_s=elapsed, method=self.demo, start=obs["proprio"].flatten().tolist(),
+                        goal=self.goal_state["proprio"].flatten().tolist())
+        elif self.cfg.planner.planner_name in ("icem", "grasp"):
+            metrics = {}
+            if self.guide_reach:
+                result, metrics = self.apply_reach_feedback(result, raw_obs["proprio"])
+            if self.device.type == "cuda":
+                torch.cuda.synchronize()
+            elapsed = time.perf_counter() - start
+            if self.cfg.planner.planner_name == "icem":
+                metrics.update(counts=self.planner.counts, best_cost=float(self._prev_losses[-1].item()))
+            peak = torch.cuda.max_memory_allocated() if self.device.type == "cuda" else None
+            self.record(plan_s=elapsed, peak_bytes=peak, **metrics)
         return result
 
+    def apply_reach_feedback(self, action, proprio):
+        action, distance, gain = damp_reach_actions(
+            action, proprio, self.hand_target, self.initial_distance, self.preprocessor, goal_feedback=True
+        )
+        if self.initial_distance is None:
+            self.initial_distance = distance
+        return action, dict(guide=True, gain=gain, distance=distance)
+
     def record(self, **metrics):
-        import json
-        from pathlib import Path
         with (Path(self.cfg.work_dir) / f"planning-{self.cfg.rank}.jsonl").open("a") as out:
             print(json.dumps(metrics, allow_nan=False), file=out)
+
+
+def damp_reach_actions(action, proprio, goal, initial_distance, preprocessor, *, goal_feedback=False):
+    """Blend planned XYZ commands with zero or a proportional correction near a hand goal."""
+    error = goal[-1, :3] - proprio[-1, :3]
+    distance = float(error.norm())
+    if initial_distance is None:
+        initial_distance = distance
+    gain = min(1., 2 * distance / initial_distance) if initial_distance else float(distance > 0)
+    if gain < 1:
+        physical = preprocessor.denormalize_actions(action.reshape(-1, 4))
+        physical[:, :3] = physical[:, :3].clamp(-1, 1) * gain
+        if goal_feedback and initial_distance:
+            # The correction norm equals gain inside the damping region.
+            # No simulator state, success threshold or action scale is required.
+            physical[:, :3] += (1 - gain) * (2 * error / initial_distance)
+        out = preprocessor.normalize_actions(physical)
+        out[:, 3] = action.reshape(-1, 4)[:, 3]
+        action = out.reshape_as(action)
+    return action, distance, gain

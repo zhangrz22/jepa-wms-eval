@@ -1,0 +1,13 @@
+planner_name: grasp
+lr_s: 0.001
+lr_a: 0.02
+opt_steps: 500
+state_noise_scale: 0.0001
+gd_interval: 50
+gd_opt_steps: 50
+gd_lr: 0.1
+schedule_decay: true
+init_noise_scale: 0.1
+min_noise_scale: 0.0
+init_goal_weight: 5.0
+min_goal_weight: 0.0

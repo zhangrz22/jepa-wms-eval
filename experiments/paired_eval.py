@@ -19,13 +19,9 @@ sys.path.insert(0, str(REPO_ROOT / "jepa-wms"))
 sys.path.insert(0, str(REPO_ROOT / "jepa-wms/scripts"))
 
 import benchmark
-from evals.simu_env_planning.envs.init import make_env
-from evals.simu_env_planning.eval import init_module
 from evals.simu_env_planning.planning.common.parser import parse_cfg
 from evals.simu_env_planning.planning.gc_agent import GC_Agent
 from evals.simu_env_planning.planning.planning.planner import CEMPlanner
-from evals.simu_env_planning.planning.utils import make_td, set_seed
-from evals.utils import make_datasets, prepare_obs
 from experiments.adaptive_cem import PRESETS, AdaptiveCEMPlanner
 from experiments.fast_adaln_predictor import get_or_create_fast_adaln_unroll
 from experiments.fast_predictor import get_or_create_fast_unroll
@@ -84,8 +80,19 @@ def autocast_ctx(dtype_name: str):
     return nullcontext()
 
 
+def prepare_obs(obs_type, td):
+    # The simulation stack brings in video, plotting and dataset dependencies.
+    from evals.utils import prepare_obs as prepare
+    return prepare(obs_type, td)
+
+
 def build_runtime(model_name: str, device: torch.device):
     """Load released Push-T config, dataset, frozen model, env, and GC_Agent."""
+    from evals.simu_env_planning.envs.init import make_env
+    from evals.simu_env_planning.eval import init_module
+    from evals.simu_env_planning.planning.utils import set_seed
+    from evals.utils import make_datasets
+
     benchmark.configure_paths()
     os.chdir(REPO_ROOT / "jepa-wms")
     cfg_dict = benchmark.config_for("pusht", model_name)
@@ -129,6 +136,8 @@ def build_runtime(model_name: str, device: torch.device):
 
 def prepare_pusht_episode(cfg, dset, preprocessor, env, ep: Dict[str, Any]):
     """Exact replica of PlanEvaluator.set_episode for a fixed manifest (traj_id, offset, ep_seed)."""
+    from evals.simu_env_planning.planning.utils import make_td
+
     traj_id = int(ep["traj_id"])
     offset = int(ep["offset"])
     ep_seed = int(ep["ep_seed"])

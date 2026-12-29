@@ -1,0 +1,4 @@
+num_samples: 150
+iterations: 16
+num_elites: 10
+factor_decrease_num: 1.35
